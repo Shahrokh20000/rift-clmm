@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
-
 import '../interfaces/IPeripheryImmutableState.sol';
 
 /// @title Immutable state
@@ -12,8 +11,9 @@ abstract contract PeripheryImmutableState is IPeripheryImmutableState {
     /// @inheritdoc IPeripheryImmutableState
     address public immutable override WETH9;
 
-    constructor(address _factory) {
+    constructor(address _factory, address _WETH9) {
+        require(_factory != address(0) && _WETH9 != address(0), 'Zero address');
         factory = _factory;
-        WETH9 = 0x2F3A25941AB75Ef97c97749343d7c71F09762e48;
+        WETH9 = _WETH9;
     }
 }

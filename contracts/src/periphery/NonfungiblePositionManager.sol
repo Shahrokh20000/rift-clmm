@@ -65,14 +65,14 @@ contract NonfungiblePositionManager is
     uint80 private _nextPoolId = 1;
 
     /// @dev The address of the token descriptor contract, which handles generating token URIs for position tokens
-    address private constant _tokenDescriptor = 0xAaD65F433bf040a7006972258797ED8806558aB5;
+    address private immutable _tokenDescriptor;
 
     constructor(
-        address _factory
-        // address _WETH9,
-        // address _tokenDescriptor_
-    ) ERC721Permit('Riftswap', 'RFT-POS', '1') PeripheryImmutableState(_factory) {
-        // _tokenDescriptor = _tokenDescriptor_ ;
+        address _factory,
+        address _WETH9,
+        address _tokenDescriptor_
+    ) ERC721Permit('Riftswap', 'RFT-POS', '1') PeripheryImmutableState(_factory, _WETH9) {
+        _tokenDescriptor = _tokenDescriptor_;
     }
 
     /// @inheritdoc INonfungiblePositionManager

@@ -23,15 +23,16 @@ contract NonfungibleTokenPositionDescriptor is INonfungibleTokenPositionDescript
     address private constant TBTC = 0x879999ec6925b906355A4714459ab74546d3aE89;
     address private constant WBTC = 0xed293c42c002Ba3bAE2Bc932C65E301A0B096b5C;
 
-    address public constant WETH9 = 0x2F3A25941AB75Ef97c97749343d7c71F09762e48;
+    address public immutable WETH9;
     /// @dev A null-terminated string
     bytes32 public immutable nativeCurrencyLabelBytes;
 
-    constructor(
-        // address _WETH9, bytes32 _nativeCurrencyLabelBytes
-        ) {
-        // WETH9 = address(0);
-        nativeCurrencyLabelBytes = bytes32('SIZE');
+    constructor(address _WETH9, bytes32 _nativeCurrencyLabelBytes) {
+        require(_WETH9 != address(0), 'Zero WETH9');
+        WETH9 = _WETH9;
+        nativeCurrencyLabelBytes = _nativeCurrencyLabelBytes == bytes32(0)
+            ? bytes32('SIZE')
+            : _nativeCurrencyLabelBytes;
     }
 
     /// @notice Returns the native currency label as a string

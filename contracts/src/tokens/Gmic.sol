@@ -5,9 +5,12 @@ contract Gmic {
     string public constant name = "Gmic";
     string public constant symbol = "GMIC";
     uint8 public constant decimals = 18;
-    uint256 public totalSupply;
+    uint256 public constant MAX_FAUCET_MINT = 1000 * 10 ** 18;
+    uint256 public constant FAUCET_COOLDOWN = 86400;
 
-    address public constant OWNER = 0xaBa549De60bc17A6b53A0476E7bAA38b7F55443e;
+    uint256 public totalSupply;
+    address public immutable OWNER;
+
     mapping(address => uint256) public _balances;
     mapping(address => mapping(address => uint256)) public _allowances;
     mapping(address => uint256) public faucetTimeout;
@@ -20,11 +23,12 @@ contract Gmic {
     );
 
     constructor() {
+        OWNER = msg.sender;
         uint256 initialSupply = 10000 * 10 ** 18;
         totalSupply = initialSupply;
-        _balances[OWNER] = initialSupply;
+        _balances[msg.sender] = initialSupply;
 
-        emit Transfer(address(0), OWNER, initialSupply);
+        emit Transfer(address(0), msg.sender, initialSupply);
     }
 
     modifier onlyOwner() {
@@ -44,16 +48,17 @@ contract Gmic {
     }
 
     function transfer(address to, uint256 amount) public returns (bool) {
+        require(to != address(0), "Zero address");
         require(_balances[msg.sender] >= amount, "Insufficient balance");
         _balances[msg.sender] -= amount;
         _balances[to] += amount;
-        emit Transfer(msg.sender, to, uint256(amount));
+        emit Transfer(msg.sender, to, amount);
         return true;
     }
 
     function approve(address spender, uint256 amount) public returns (bool) {
         _allowances[msg.sender][spender] = amount;
-        emit Approval(msg.sender, spender, uint256(amount));
+        emit Approval(msg.sender, spender, amount);
         return true;
     }
 
@@ -62,38 +67,47 @@ contract Gmic {
         address to,
         uint256 amount
     ) public returns (bool) {
+        require(to != address(0), "Zero address");
         require(
             _allowances[from][msg.sender] >= amount,
             "Insufficient allowance"
         );
         require(_balances[from] >= amount, "Insufficient balance");
 
-        _allowances[from][msg.sender] -= amount;
+        if (_allowances[from][msg.sender] != type(uint256).max) {
+            _allowances[from][msg.sender] -= amount;
+        }
         _balances[from] -= amount;
         _balances[to] += amount;
 
-        emit Transfer(from, to, uint256(amount));
+        emit Transfer(from, to, amount);
         return true;
     }
 
     function mint(address to, uint256 amount) public {
-        if(msg.sender == OWNER){
-        totalSupply += uint256(amount);
-        _balances[to] += amount;
-        emit Transfer(address(0), to, uint256(amount));
-        } else{
-            if(block.timestamp - faucetTimeout[msg.sender] > 86000){
-                faucetTimeout[msg.sender] = block.timestamp;
-                totalSupply += uint256(amount);
-                _balances[to] += amount;
-            }
+        require(to != address(0), "Zero address");
+        if (msg.sender == OWNER) {
+            totalSupply += amount;
+            _balances[to] += amount;
+            emit Transfer(address(0), to, amount);
+        } else {
+            require(amount > 0 && amount <= MAX_FAUCET_MINT, "Exceeds faucet cap");
+            require(
+                faucetTimeout[msg.sender] == 0 ||
+                    block.timestamp - faucetTimeout[msg.sender] >= FAUCET_COOLDOWN,
+                "Faucet cooldown active"
+            );
+            faucetTimeout[msg.sender] = block.timestamp;
+            totalSupply += amount;
+            _balances[to] += amount;
+            emit Transfer(address(0), to, amount);
         }
     }
-    
+
     function burn(address from, uint256 amount) public onlyOwner {
         require(_balances[from] >= amount, "Insufficient balance");
         _balances[from] -= amount;
-        totalSupply -= uint256(amount);
-        emit Transfer(from, address(0), uint256(amount));
+        totalSupply -= amount;
+        emit Transfer(from, address(0), amount);
     }
 }
