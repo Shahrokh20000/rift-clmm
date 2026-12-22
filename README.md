@@ -2,9 +2,11 @@
 
 **Hybrid ERC20 / SRC20 Concentrated Liquidity Market Maker (`v0.1 Beta`) on Seismic Testnet**
 
-🌐 **Live dApp:** [https://riftprotocol.xyz](https://riftprotocol.xyz)  
-🔍 **Explorer:** [https://seismic-testnet.socialscan.io/](https://seismic-testnet.socialscan.io/)  
-🐦 **X / Twitter:** [@riftprotocolxyz](https://x.com/riftprotocolxyz) · [@OX_SHAH](https://x.com/OX_SHAH)
+[![CI](https://github.com/Shahrokh20000/rift-clmm/actions/workflows/ci.yml/badge.svg)](https://github.com/Shahrokh20000/rift-clmm/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-e6d3c1.svg)](LICENSE)
+
+🌐 **Live DEX:** [https://swap.riftprotocol.xyz](https://swap.riftprotocol.xyz) · 🏛️ **Protocol Hub:** [https://riftprotocol.xyz](https://riftprotocol.xyz) · 🛡️ **Rift X1 Escrow:** [https://escrow.riftprotocol.xyz](https://escrow.riftprotocol.xyz)  
+🔍 **Explorer:** [https://seismic-testnet.socialscan.io/](https://seismic-testnet.socialscan.io/) · 🐦 **X / Twitter:** [@riftprotocolxyz](https://x.com/riftprotocolxyz) · [@OX_SHAH](https://x.com/OX_SHAH)
 
 ---
 
@@ -54,7 +56,7 @@ flowchart TB
 | Path | Description |
 | --- | --- |
 | [`contracts/`](contracts) | Seismic Foundry (`sforge` / `ssolc 0.8.31`) smart contracts (`src/core`, `src/periphery`, `src/tokens`), deployment script (`script/`), unit tests (`test/`), and pinned git submodules (`lib/`) |
-| [`interface/`](interface) | Vite + TypeScript + `seismic-viem` web interface (`https://riftprotocol.xyz`) |
+| [`interface/`](interface) | Vite + TypeScript + `seismic-viem` web interface ([`swap.riftprotocol.xyz`](https://swap.riftprotocol.xyz)) |
 | [`supabase/`](supabase) | Sanitized Supabase Edge Function (`claim-faucet`), Postgres migration schema, and runtime configuration |
 | [`docs/`](docs) | Protocol architecture whitepaper (`clmm-whitepaper.md`) and Seismic Testnet deployment registry (`DEPLOYED_CONTRACTS.md`) |
 | [`.github/workflows/`](.github/workflows) | Continuous integration workflow for frontend build and contract compilation/tests |
