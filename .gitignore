@@ -23,6 +23,10 @@ contracts/out/
 contracts/cache/
 contracts/broadcast/
 contracts/lcov.info
+contracts-qms/out/
+contracts-qms/cache/
+contracts-qms/broadcast/
+contracts-qms/lcov.info
 
 # Supabase local & temp artifacts
 .supabase/

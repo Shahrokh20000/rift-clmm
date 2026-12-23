@@ -12,13 +12,17 @@ import {
     maxUint256,
     zeroAddress,
     maxUint128,
+    type Address,
 } from "viem";
 import { showLog } from "./assets/log";
 import {
-    createPubClient,
+    connectInjectedQmsWallet,
+    createQmsWalletClientFromPk,
     createSignitureClient,
-    type pubClient,
-    type sigClient,
+    ensureInjectedQmsChain,
+    getPublicClientForChain,
+    type AnyPublicClient,
+    type AnyWalletClient,
 } from "./assets/clients.ts";
 import { type customAccount, getAcc } from "./assets/account.ts";
 import {
@@ -53,6 +57,15 @@ import {
 } from "./assets/my-positions.ts";
 import { getSqrtRatioAtTick } from "./assets/math/TickMath.ts";
 import { getDecimal } from "./assets/decimal.ts";
+import {
+    getActiveChainKey,
+    getActiveNetwork,
+    isContractsReadyForActiveChain,
+    setActiveChainKey,
+    type ChainKey,
+} from "./config/networks.ts";
+import { isPlaceholderAddress } from "./config/qmsContracts.ts";
+import { AdvancedTerminalController } from "./ui/advancedTerminal.ts";
 
 // ==========================================
 // --- Helpers for Native & Core Tokens ---
@@ -109,15 +122,29 @@ const getCleanTokenSymbol = (el: HTMLElement | null, fallback = ""): string => {
     return raw;
 };
 
+const getWrappedNativeForActiveChain = (): Address =>
+    getActiveNetwork().contracts.wrappedNative;
+
+const isNativeOrWrapped = (token: string): boolean => {
+    if (token === NATIVE_TOKEN) return true;
+    const wrapped = getWrappedNativeForActiveChain();
+    return (
+        !isPlaceholderAddress(wrapped) &&
+        token.toLowerCase() === wrapped.toLowerCase() &&
+        getActiveChainKey() === "seismic"
+    );
+};
+
 const getTokenBalance = async (
     token: string,
     user: `0x${string}`,
-    pubClient: pubClient,
-    sigClient: sigClient,
+    pubClient: AnyPublicClient,
+    sigClient: AnyWalletClient | null,
 ): Promise<bigint> => {
-    if (token === NATIVE_TOKEN || token.toLowerCase() === WSIZE.toLowerCase()) {
+    if (token === NATIVE_TOKEN || isNativeOrWrapped(token)) {
         return await pubClient.getBalance({ address: user });
     }
+    if (isPlaceholderAddress(token)) return 0n;
     return await balanceOf(token as `0x${string}`, user, pubClient, sigClient);
 };
 
@@ -125,12 +152,13 @@ const getTokenAllowance = async (
     token: string,
     owner: `0x${string}`,
     spender: `0x${string}`,
-    pubClient: pubClient,
-    sigClient: sigClient,
+    pubClient: AnyPublicClient,
+    sigClient: AnyWalletClient | null,
 ): Promise<bigint> => {
-    if (token === NATIVE_TOKEN || token.toLowerCase() === WSIZE.toLowerCase()) {
+    if (token === NATIVE_TOKEN || isNativeOrWrapped(token)) {
         return maxUint256; // Native token does not require allowance
     }
+    if (isPlaceholderAddress(token) || isPlaceholderAddress(spender)) return 0n;
     return await checkAllowance(
         token as `0x${string}`,
         owner,
@@ -473,14 +501,16 @@ let isConnected = false;
 let isAdvanced = false;
 let currentPk = "";
 let currentAddress = "";
+let walletConnectionType: "pk" | "injected" | null = null;
+let tradeUiMode: "basic" | "advanced" = "basic";
 let isPkVisible = false;
 let lastEditedField: "from" | "to" = "from";
 let isPoolExists = false;
 let selectedFee = 3000;
 let currentPoolAddress: `0x${string}` | null = null;
 let currentRangeState: "IN_RANGE" | "BELOW_RANGE" | "ABOVE_RANGE" | null = null;
-let account: customAccount;
-let signClient: sigClient;
+let account: customAccount | null = null;
+let signClient: AnyWalletClient | null = null;
 let lastSuccessData: SuccessModalData | null = null;
 
 let currentDecA = 18;
@@ -494,7 +524,9 @@ let isRateInverted = false;
 let quoteRequestSeq = 0;
 
 let activeTokenSelectionSide: TokenSide = null;
-const publicClient: pubClient = await createPubClient();
+let publicClient: AnyPublicClient = await getPublicClientForChain(
+    getActiveChainKey(),
+);
 
 const openModal = (modal: HTMLDivElement) => modal.classList.remove("hidden");
 const closeModal = (modal: HTMLDivElement) => modal.classList.add("hidden");
@@ -517,6 +549,13 @@ const updateBrowserUrl = (path: string, replace = false) => {
 const getColorFromAddress = (address: string, symbol = "") => {
     const cleanAddr = (address || "").toLowerCase();
     const cleanSym = (symbol || "").toLowerCase();
+
+    const activeTokenMatch = getActiveNetwork().tokens.find(
+        (t) =>
+            t.symbol.toLowerCase() === cleanSym ||
+            t.address.toLowerCase() === cleanAddr,
+    );
+    if (activeTokenMatch) return activeTokenMatch.color;
 
     if (
         cleanAddr === NATIVE_TOKEN.toLowerCase() ||
@@ -649,8 +688,8 @@ export const showSuccessDialog = (data: SuccessModalData) => {
 
     // Manage explorer link visibility
     if (data.txHash) {
-        // Set testnet explorer transaction URL
-        explorerLink.href = `https://seismic-testnet.socialscan.io/tx/${data.txHash}`;
+        const explorerBase = getActiveNetwork().explorerUrl.replace(/\/+$/, "");
+        explorerLink.href = `${explorerBase}/tx/${data.txHash}`;
         explorerLink.classList.remove("d-none");
     } else {
         explorerLink.classList.add("d-none");
@@ -769,10 +808,39 @@ const toggleMobileMenu = (forceClose = false) => {
     }
 };
 
+const getCustomTokensStorageKey = (): string =>
+    getActiveChainKey() === "qms" ? "customTokens_qms" : "customTokens";
+
+const renderNetworkTokenList = () => {
+    const net = getActiveNetwork();
+    tokenListContainer.innerHTML = "";
+
+    net.tokens.forEach((token) => {
+        const div = document.createElement("div");
+        div.className = "token-list-item";
+        div.setAttribute("data-symbol", token.symbol);
+        div.setAttribute("data-address", token.address);
+        const safeSym = escapeHtml(token.symbol);
+        const safeName = escapeHtml(token.name);
+
+        div.innerHTML = `
+            <div class="token-icon default-icon" style="background: ${token.color}; color: white; overflow: hidden; padding: 0;">
+                ${buildTokenIconInnerHtml(token.symbol, token.address)}
+            </div>
+            <div class="token-info">
+                <span class="token-symbol">${safeSym}</span>
+                <span class="token-name">${safeName}</span>
+            </div>
+        `;
+        tokenListContainer.appendChild(div);
+    });
+};
+
 const loadCustomTokens = () => {
+    renderNetworkTokenList();
     try {
         const savedTokens = JSON.parse(
-            localStorage.getItem("customTokens") || "[]",
+            localStorage.getItem(getCustomTokensStorageKey()) || "[]",
         );
         savedTokens.forEach((token: Token) => {
             const exists = Array.from(
@@ -816,7 +884,7 @@ const loadCustomTokens = () => {
         });
     } catch (e) {
         console.error("Corrupted local storage data. Clearing...", e);
-        localStorage.removeItem("customTokens");
+        localStorage.removeItem(getCustomTokensStorageKey());
     }
 };
 
@@ -825,15 +893,33 @@ const viewToPathMap: Record<string, string> = {
     "view-swap": "/swap",
     "view-pool": "/pool",
     "view-faucet": "/faucet",
+    "view-advanced": "/trade",
+};
+
+const syncModePillUI = () => {
+    const basicBtn = document.getElementById("mode-basic-btn");
+    const advBtn = document.getElementById("mode-advanced-btn");
+    const isAdv = tradeUiMode === "advanced";
+    basicBtn?.classList.toggle("active", !isAdv);
+    advBtn?.classList.toggle("active", isAdv);
+    document.body.classList.toggle("advanced-mode", isAdv);
 };
 
 const switchView = (targetViewId: string, navBtnId: string, syncUrl = true) => {
+    if (targetViewId !== "view-advanced") {
+        tradeUiMode = "basic";
+        syncModePillUI();
+    }
     allViews.forEach((view) => view.classList.add("d-none"));
     allNavItems.forEach((item) => item.classList.remove("active"));
     document.getElementById(targetViewId)?.classList.remove("d-none");
-    document.getElementById(navBtnId)?.classList.add("active");
-    localStorage.setItem("rift_active_view", targetViewId);
-    localStorage.setItem("rift_active_nav", navBtnId);
+    if (navBtnId) {
+        document.getElementById(navBtnId)?.classList.add("active");
+    }
+    if (targetViewId !== "view-advanced") {
+        localStorage.setItem("rift_active_view", targetViewId);
+        localStorage.setItem("rift_active_nav", navBtnId);
+    }
 
     if (syncUrl && targetViewId !== "view-pool") {
         const targetPath = viewToPathMap[targetViewId] || "/swap";
@@ -849,14 +935,26 @@ const resolveDecimalsCached = async (
 ): Promise<number> => {
     if (!address || address === NATIVE_TOKEN) return 18;
     const lower = address.toLowerCase();
+    const netToken = getActiveNetwork().tokens.find(
+        (t) => t.address.toLowerCase() === lower,
+    );
+    if (netToken) return netToken.decimals;
     if (lower === SUSDC_CA.toLowerCase()) return 6;
-    if (lower === RFT_CA.toLowerCase() || lower === GMIC_CA.toLowerCase() || lower === WSIZE.toLowerCase()) {
+    if (
+        lower === RFT_CA.toLowerCase() ||
+        lower === GMIC_CA.toLowerCase() ||
+        lower === WSIZE.toLowerCase()
+    ) {
         return 18;
     }
-    if (cache[lower] !== undefined) return cache[lower];
+    if (isPlaceholderAddress(address)) return 18;
+    const cacheKey = `${getActiveChainKey()}:${lower}`;
+    if (cache[cacheKey] !== undefined) return cache[cacheKey];
     try {
-        const dec = Number(await getDecimal(address as `0x${string}`, publicClient)) || 18;
-        cache[lower] = dec;
+        const dec =
+            Number(await getDecimal(address as `0x${string}`, publicClient)) ||
+            18;
+        cache[cacheKey] = dec;
         return dec;
     } catch {
         return 18;
@@ -865,18 +963,25 @@ const resolveDecimalsCached = async (
 
 const swapDecimalsCache: Record<string, number> = {};
 
+const getConnectedAddress = (): `0x${string}` | null => {
+    if (!isConnected || !currentAddress) return null;
+    return currentAddress as `0x${string}`;
+};
+
 const updateBalances = async () => {
     const swapHalfBtn = document.getElementById("swap-half-btn");
     const swapMaxBtn = document.getElementById("swap-max-btn");
     const walletNativeEl = document.getElementById("wallet-native-balance");
+    const nativeSym = getActiveNetwork().nativeSymbol;
+    const activeAddr = getConnectedAddress();
 
-    if (!isConnected || !account) {
+    if (!isConnected || !activeAddr) {
         cachedFromBalanceRaw = 0n;
         cachedPoolBalARaw = 0n;
         cachedPoolBalBRaw = 0n;
         swapHalfBtn?.classList.add("d-none");
         swapMaxBtn?.classList.add("d-none");
-        if (walletNativeEl) walletNativeEl.textContent = "0 SIZE";
+        if (walletNativeEl) walletNativeEl.textContent = `0 ${nativeSym}`;
         return;
     }
 
@@ -896,9 +1001,9 @@ const updateBalances = async () => {
     };
 
     try {
-        const nativeBal = await publicClient.getBalance({ address: account.address });
+        const nativeBal = await publicClient.getBalance({ address: activeAddr });
         if (walletNativeEl) {
-            walletNativeEl.textContent = `${parseFloat(Number(formatUnits(nativeBal, 18)).toFixed(4))} SIZE`;
+            walletNativeEl.textContent = `${parseFloat(Number(formatUnits(nativeBal, 18)).toFixed(4))} ${nativeSym}`;
         }
     } catch {
         // Ignore transient native balance check errors
@@ -909,18 +1014,8 @@ const updateBalances = async () => {
             const [decFrom, decTo, balFrom, balTo] = await Promise.all([
                 resolveDecimalsCached(fromCa, swapDecimalsCache),
                 resolveDecimalsCached(toCa, swapDecimalsCache),
-                getTokenBalance(
-                    fromCa!,
-                    account.address,
-                    publicClient,
-                    signClient,
-                ),
-                getTokenBalance(
-                    toCa!,
-                    account.address,
-                    publicClient,
-                    signClient,
-                ),
+                getTokenBalance(fromCa!, activeAddr, publicClient, signClient),
+                getTokenBalance(toCa!, activeAddr, publicClient, signClient),
             ]);
             cachedFromBalanceRaw = balFrom;
             cachedFromDecimals = decFrom;
@@ -947,18 +1042,8 @@ const updateBalances = async () => {
             const [decPoolA, decPoolB, balPoolA, balPoolB] = await Promise.all([
                 resolveDecimalsCached(poolCaA, swapDecimalsCache),
                 resolveDecimalsCached(poolCaB, swapDecimalsCache),
-                getTokenBalance(
-                    poolCaA!,
-                    account.address,
-                    publicClient,
-                    signClient,
-                ),
-                getTokenBalance(
-                    poolCaB!,
-                    account.address,
-                    publicClient,
-                    signClient,
-                ),
+                getTokenBalance(poolCaA!, activeAddr, publicClient, signClient),
+                getTokenBalance(poolCaB!, activeAddr, publicClient, signClient),
             ]);
             cachedPoolBalARaw = balPoolA;
             cachedPoolBalBRaw = balPoolB;
@@ -1207,6 +1292,317 @@ document.addEventListener("DOMContentLoaded", async () => {
         e.stopPropagation();
         checkRpcHealth();
     });
+
+    // ==========================================
+    // --- Multi-Chain & Basic/Advanced Mode ---
+    // ==========================================
+    const privateChainModal = document.getElementById(
+        "private-chain-modal",
+    ) as HTMLDivElement | null;
+
+    const advancedTerminal = new AdvancedTerminalController({
+        getWalletState: () => ({
+            isConnected,
+            address: getConnectedAddress(),
+            walletClient: signClient,
+            publicClient,
+        }),
+        openConnectModal: () => openModal(connectModal),
+        openSettingsModal: () => {
+            if (settingFeeRow) settingFeeRow.classList.remove("d-none");
+            openModal(settingsModal);
+        },
+        getSlippagePct: () => Number(slippageInput.value) || 0.3,
+        getDeadlineMins: () => Number(deadlineInput.value) || 20,
+        navigateToPositions: () => {
+            switchView("view-pool", "nav-pool", false);
+            setPoolSubView("my-positions", true, true);
+        },
+        onTradeExecuted: async () => {
+            await updateBalances();
+        },
+    });
+
+    const renderPopularPoolsForActiveChain = () => {
+        if (!popularPoolsList) return;
+        const net = getActiveNetwork();
+        popularPoolsList.innerHTML = net.popularPools
+            .map((pool) => {
+                const colorA = getColorFromAddress(pool.caA, pool.symA);
+                const colorB = getColorFromAddress(pool.caB, pool.symB);
+                const feePct = `${pool.fee / 10000}%`;
+                return `
+                    <div
+                        class="pool-list-item"
+                        tabindex="0"
+                        role="button"
+                        data-address="${escapeHtml(pool.address)}"
+                        data-token-a-symbol="${escapeHtml(pool.symA)}"
+                        data-token-a-address="${escapeHtml(pool.caA)}"
+                        data-token-b-symbol="${escapeHtml(pool.symB)}"
+                        data-token-b-address="${escapeHtml(pool.caB)}"
+                        data-fee="${pool.fee}"
+                    >
+                        <div class="pool-list-header">
+                            <div class="pair-icons-stack">
+                                <div class="token-icon pool-mini-icon" style="background:${colorA};color:white;overflow:hidden;padding:0">
+                                    ${buildTokenIconInnerHtml(pool.symA, pool.caA)}
+                                </div>
+                                <div class="token-icon pool-mini-icon pool-icon-overlap" style="margin-left:-10px;background:${colorB};color:white;overflow:hidden;padding:0">
+                                    ${buildTokenIconInnerHtml(pool.symB, pool.caB)}
+                                </div>
+                            </div>
+                            <div class="pool-pair-meta">
+                                <div class="flex-align-center-gap8">
+                                    <span class="pool-pair-name">${escapeHtml(pool.symA)} / ${escapeHtml(pool.symB)}</span>
+                                    <span class="fee-badge">${feePct}</span>
+                                </div>
+                                <span class="pool-type-sub">Concentrated V3</span>
+                            </div>
+                        </div>
+                        <div class="pool-metrics-right">
+                            <div class="pool-apr-text">${escapeHtml(pool.aprLabel)}</div>
+                            <div class="pool-tvl-text">${escapeHtml(pool.tvlLabel)}</div>
+                        </div>
+                    </div>
+                `;
+            })
+            .join("");
+    };
+
+    const syncActiveChainUI = (resetSwapPair = false) => {
+        const net = getActiveNetwork();
+        const isQms = net.key === "qms";
+
+        // Header network button
+        const nameEl = document.getElementById("header-network-name");
+        const badgeEl = document.getElementById("header-network-badge");
+        const logoEl = document.getElementById(
+            "header-network-logo",
+        ) as HTMLImageElement | null;
+        if (nameEl) nameEl.textContent = net.name;
+        if (badgeEl) {
+            badgeEl.textContent = isQms ? "Q" : "S";
+            badgeEl.className = `network-badge-dot ${net.key}`;
+            badgeEl.style.display = isQms ? "inline-flex" : "none";
+        }
+        if (logoEl) {
+            logoEl.style.display = isQms ? "none" : "";
+        }
+
+        // Network dropdown active indicators
+        document
+            .querySelectorAll<HTMLElement>("[data-chain-option]")
+            .forEach((opt) => {
+                const match = opt.getAttribute("data-chain-option") === net.key;
+                opt.classList.toggle("active", match);
+                opt.querySelector(".network-check")?.classList.toggle(
+                    "d-none",
+                    !match,
+                );
+            });
+
+        // Swap badge
+        const swapSubText = document.getElementById("swap-subtitle-text");
+        if (swapSubText) swapSubText.textContent = net.subtitlePill;
+
+        // Connect modal adaptation
+        const connectTitle = document.getElementById("connect-modal-title");
+        const qmsInjectedBox = document.getElementById("qms-injected-wallet-box");
+        const connectPkDesc = document.getElementById("connect-pk-desc");
+        if (connectTitle) {
+            connectTitle.textContent = isQms
+                ? "Connect QMS Testnet Wallet"
+                : "Connect Seismic Wallet";
+        }
+        qmsInjectedBox?.classList.toggle("d-none", !isQms);
+        if (connectPkDesc) {
+            connectPkDesc.textContent = isQms
+                ? "Or connect using a local testnet private key signed with standard viem."
+                : "Enter a testnet private key or generate an ephemeral burner wallet to sign encrypted Seismic TEE transactions.";
+        }
+
+        // Faucet view adaptation
+        document
+            .getElementById("qms-faucet-section")
+            ?.classList.toggle("d-none", !isQms);
+        document
+            .getElementById("seismic-faucet-section")
+            ?.classList.toggle("d-none", isQms);
+
+        // Wallet explorer link
+        const walletExplorerLink = document.getElementById(
+            "wallet-explorer-link",
+        ) as HTMLAnchorElement | null;
+        if (walletExplorerLink && currentAddress) {
+            walletExplorerLink.href = `${net.explorerUrl.replace(/\/+$/, "")}/address/${currentAddress}`;
+            walletExplorerLink.title = `View on ${net.shortName} Explorer`;
+        }
+
+        // Token modal & Popular Pools
+        loadCustomTokens();
+        renderPopularPoolsForActiveChain();
+
+        // Update Swap pair tokens if switching chains
+        if (resetSwapPair) {
+            const def = net.defaultSwapPair;
+            fromTokenSymbol.innerHTML = buildSelectedTokenHtml(
+                def.fromSymbol,
+                def.fromAddress,
+            );
+            fromAmountInput.setAttribute("data-ca", def.fromAddress);
+            toTokenSymbol.innerHTML = buildSelectedTokenHtml(
+                def.toSymbol,
+                def.toAddress,
+            );
+            toAmountInput.setAttribute("data-ca", def.toAddress);
+            fromAmountInput.value = "";
+            toAmountInput.value = "";
+            document.getElementById("swap-quote-card")?.classList.add("d-none");
+            document.getElementById("swap-inline-alert")?.classList.add("d-none");
+        }
+    };
+
+    const setTradingMode = (mode: "basic" | "advanced", syncUrl = true) => {
+        if (mode === "advanced") {
+            if (!getActiveNetwork().supportsAdvancedMode) {
+                if (privateChainModal) openModal(privateChainModal);
+                return;
+            }
+            tradeUiMode = "advanced";
+            localStorage.setItem("rift_trade_mode", "advanced");
+            syncModePillUI();
+            switchView("view-advanced", "nav-swap", syncUrl);
+            advancedTerminal.mount();
+            advancedTerminal.onVisibilityShown();
+            return;
+        }
+
+        tradeUiMode = "basic";
+        localStorage.setItem("rift_trade_mode", "basic");
+        syncModePillUI();
+        switchView("view-swap", "nav-swap", syncUrl);
+    };
+
+    const switchNetwork = async (
+        targetChain: ChainKey,
+        autoOpenAdvanced = false,
+    ) => {
+        const previousChain = getActiveChainKey();
+        setActiveChainKey(targetChain);
+        publicClient = await getPublicClientForChain(targetChain);
+        networkDropdown.classList.add("hidden");
+
+        // Re-bind signer for the target network
+        if (isConnected) {
+            if (walletConnectionType === "pk" && currentPk) {
+                try {
+                    if (targetChain === "qms") {
+                        const pkAcc = privateKeyToAccount(
+                            currentPk as `0x${string}`,
+                        );
+                        signClient = createQmsWalletClientFromPk(pkAcc);
+                    } else {
+                        account = getAcc(currentPk as `0x${string}`);
+                        signClient = await createSignitureClient(account);
+                    }
+                } catch (err) {
+                    console.warn("Failed to re-bind signer on network switch:", err);
+                }
+            } else if (
+                walletConnectionType === "injected" &&
+                targetChain === "seismic"
+            ) {
+                // Seismic requires encrypted TEE session key
+                isConnected = false;
+                currentAddress = "";
+                signClient = null;
+                walletConnectionType = null;
+                headerConnectBtn.textContent = "Connect Wallet";
+                mainActionBtn.textContent = "Connect Wallet";
+                showLog(
+                    "Seismic Testnet requires a shielded session key. Please reconnect.",
+                    "info",
+                );
+            }
+        }
+
+        syncActiveChainUI(previousChain !== targetChain);
+
+        if (targetChain === "seismic" && tradeUiMode === "advanced") {
+            setTradingMode("basic", true);
+            showLog(
+                "Switched to Basic mode — Advanced trading is not supported for private chains yet.",
+                "info",
+            );
+        } else if (autoOpenAdvanced && targetChain === "qms") {
+            setTradingMode("advanced", true);
+        } else if (previousChain !== targetChain) {
+            showLog(
+                `Switched network to ${getActiveNetwork().name}`,
+                "success",
+            );
+        }
+
+        advancedTerminal.onWalletChanged();
+        checkRpcHealth();
+        await updateBalances();
+    };
+
+    document
+        .querySelectorAll<HTMLButtonElement>("[data-chain-option]")
+        .forEach((btn) => {
+            btn.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                const chain = btn.getAttribute("data-chain-option") as
+                    | ChainKey
+                    | null;
+                if (chain === "seismic" || chain === "qms") {
+                    await switchNetwork(chain, false);
+                }
+            });
+        });
+
+    document
+        .getElementById("mode-basic-btn")
+        ?.addEventListener("click", () => setTradingMode("basic", true));
+    document
+        .getElementById("mode-advanced-btn")
+        ?.addEventListener("click", () => setTradingMode("advanced", true));
+
+    document
+        .getElementById("close-private-chain-modal")
+        ?.addEventListener("click", () => {
+            if (privateChainModal) closeModal(privateChainModal);
+        });
+    document
+        .getElementById("close-private-chain-x")
+        ?.addEventListener("click", () => {
+            if (privateChainModal) closeModal(privateChainModal);
+        });
+    document
+        .getElementById("switch-to-qms-adv-btn")
+        ?.addEventListener("click", async () => {
+            if (privateChainModal) closeModal(privateChainModal);
+            await switchNetwork("qms", true);
+        });
+
+    document
+        .getElementById("qms-add-network-btn")
+        ?.addEventListener("click", async () => {
+            try {
+                await ensureInjectedQmsChain();
+                showLog("QMS Testnet 2 added to browser wallet!", "success");
+            } catch (err: unknown) {
+                const msg =
+                    err instanceof Error
+                        ? err.message
+                        : "Install MetaMask or Rabby to add QMS Testnet 2.";
+                showLog(msg, "error");
+            }
+        });
+
+    syncActiveChainUI(true);
     checkRpcHealth();
 
     mobileMenuBtn.addEventListener("click", () => toggleMobileMenu());
@@ -1271,20 +1667,31 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
 
             mainActionBtn.textContent = "Checking network state...";
-            const routerAddress =
-                "0x15D499264016C01143eb84bce319f762cFe2AB19" as `0x${string}`;
+            const activeAddr = getConnectedAddress();
+            if (!activeAddr || !signClient) {
+                openModal(connectModal);
+                return;
+            }
+            if (!isContractsReadyForActiveChain()) {
+                showLog(
+                    "QMS V3 contracts not configured yet. Paste deployed addresses in src/config/qmsContracts.ts.",
+                    "info",
+                );
+                return;
+            }
+            const routerAddress = getActiveNetwork().contracts.swapRouter;
 
             // Check balance and allowance including native token handling
             const [balance, allowance] = await Promise.all([
                 getTokenBalance(
                     tokenIn,
-                    account.address,
+                    activeAddr,
                     publicClient,
                     signClient,
                 ),
                 getTokenAllowance(
                     tokenIn,
-                    account.address,
+                    activeAddr,
                     routerAddress,
                     publicClient,
                     signClient,
@@ -1341,7 +1748,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     tokenIn,
                     tokenOut,
                     fee,
-                    account.address,
+                    activeAddr,
                     deadline,
                     requiredAmountIn,
                     amountOutMinimum,
@@ -1359,7 +1766,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     tokenIn,
                     tokenOut,
                     fee,
-                    account.address,
+                    activeAddr,
                     deadline,
                     amountOut,
                     requiredAmountIn,
@@ -1420,11 +1827,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         let viemAccount;
         try {
             viemAccount = privateKeyToAccount(pkValue as `0x${string}`);
-        } catch (error) {
+        } catch {
             showLog("Invalid Private Key Format.", "error");
             localStorage.removeItem("rift_user_pk");
             return;
         }
+
+        const chainKey = getActiveChainKey();
+        const net = getActiveNetwork();
 
         let retries = 3;
         let success = false;
@@ -1433,10 +1843,16 @@ document.addEventListener("DOMContentLoaded", async () => {
                 mainActionBtn.disabled = true;
                 mainActionBtn.textContent = `Connecting RPC... (${4 - retries}/3)`;
 
-                account = getAcc(pkValue as `0x${string}`);
-                signClient = await createSignitureClient(account);
+                if (chainKey === "qms") {
+                    account = getAcc(pkValue as `0x${string}`);
+                    signClient = createQmsWalletClientFromPk(viemAccount);
+                } else {
+                    account = getAcc(pkValue as `0x${string}`);
+                    signClient = await createSignitureClient(account);
+                }
 
                 isConnected = true;
+                walletConnectionType = "pk";
                 currentPk = pkValue;
                 currentAddress = viemAccount.address;
 
@@ -1446,7 +1862,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     "wallet-explorer-link",
                 ) as HTMLAnchorElement | null;
                 if (walletExplorerLink) {
-                    walletExplorerLink.href = `https://seismic-testnet.socialscan.io/address/${currentAddress}`;
+                    walletExplorerLink.href = `${net.explorerUrl.replace(/\/+$/, "")}/address/${currentAddress}`;
                 }
                 mainActionBtn.textContent = "Swap";
                 mainActionBtn.disabled = false;
@@ -1455,8 +1871,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                 closeModal(connectModal);
                 if (pkInput) pkInput.value = "";
 
-                showLog("Wallet connected successfully!", "success");
+                showLog(
+                    `Wallet connected on ${net.name}!`,
+                    "success",
+                );
                 updateFaucetChecklist?.();
+                advancedTerminal.onWalletChanged();
                 await updateBalances();
 
                 if (
@@ -1467,7 +1887,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
 
                 success = true;
-            } catch (error) {
+            } catch {
                 retries--;
                 if (retries > 0) {
                     showLog(
@@ -1477,7 +1897,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     await new Promise((res) => setTimeout(res, 3000));
                 } else {
                     showLog(
-                        "Seismic Testnet RPC is currently down. Try again later.",
+                        `${net.name} RPC is currently unreachable. Try again later.`,
                         "error",
                     );
                     mainActionBtn.textContent = "Connect Wallet";
@@ -1487,6 +1907,45 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
     };
+
+    const connectInjectedBtn = document.getElementById(
+        "connect-injected-btn",
+    ) as HTMLButtonElement | null;
+
+    connectInjectedBtn?.addEventListener("click", async () => {
+        try {
+            connectInjectedBtn.disabled = true;
+            const { address, walletClient } = await connectInjectedQmsWallet();
+            isConnected = true;
+            walletConnectionType = "injected";
+            currentPk = "";
+            currentAddress = address;
+            account = null;
+            signClient = walletClient;
+
+            headerConnectBtn.textContent = shortenAddress(currentAddress);
+            displayAddress.textContent = shortenAddress(currentAddress);
+            const walletExplorerLink = document.getElementById(
+                "wallet-explorer-link",
+            ) as HTMLAnchorElement | null;
+            if (walletExplorerLink) {
+                walletExplorerLink.href = `${getActiveNetwork().explorerUrl.replace(/\/+$/, "")}/address/${currentAddress}`;
+            }
+            mainActionBtn.textContent = "Swap";
+            closeModal(connectModal);
+            showLog("Connected EVM browser wallet on QMS Testnet 2!", "success");
+            advancedTerminal.onWalletChanged();
+            await updateBalances();
+        } catch (err: unknown) {
+            const msg =
+                err instanceof Error
+                    ? err.message
+                    : "Failed to connect browser wallet.";
+            showLog(msg, "error");
+        } finally {
+            connectInjectedBtn.disabled = false;
+        }
+    });
 
     headerConnectBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1534,6 +1993,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     disconnectBtn.addEventListener("click", () => {
         isConnected = false;
+        walletConnectionType = null;
+        account = null;
+        signClient = null;
         currentPk = "";
         currentAddress = "";
         cachedFromBalanceRaw = 0n;
@@ -1553,8 +2015,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         document.getElementById("swap-half-btn")?.classList.add("d-none");
         document.getElementById("swap-max-btn")?.classList.add("d-none");
         const walletNativeEl = document.getElementById("wallet-native-balance");
-        if (walletNativeEl) walletNativeEl.textContent = "0 SIZE";
+        if (walletNativeEl) {
+            walletNativeEl.textContent = `0 ${getActiveNetwork().nativeSymbol}`;
+        }
         updateFaucetChecklist?.();
+        advancedTerminal.onWalletChanged();
         if (!poolPositionsPage.classList.contains("d-none") || !poolManagePosition.classList.contains("d-none")) {
             setPoolSubView("my-positions", true, true);
         }
@@ -1819,9 +2284,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                     toAmountInput.value = "";
                     swapQuoteCard?.classList.add("d-none");
                     if (swapInlineAlert) {
-                        swapInlineAlert.textContent = quoteRes.error
-                            ? "RPC unreachable — cannot fetch live V3 quote right now."
-                            : "No liquidity or route found for this pair.";
+                        swapInlineAlert.textContent = quoteRes.unconfigured
+                            ? "QMS V3 contracts pending — add deployed addresses in src/config/qmsContracts.ts to enable live quoting."
+                            : quoteRes.error
+                              ? "RPC unreachable — cannot fetch live V3 quote right now."
+                              : "No liquidity or route found for this pair.";
                         swapInlineAlert.classList.remove("d-none");
                     }
                 }
@@ -1895,9 +2362,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                     fromAmountInput.value = "";
                     swapQuoteCard?.classList.add("d-none");
                     if (swapInlineAlert) {
-                        swapInlineAlert.textContent = quoteRes.error
-                            ? "RPC unreachable — cannot fetch live V3 quote right now."
-                            : "Insufficient liquidity for this exact output.";
+                        swapInlineAlert.textContent = quoteRes.unconfigured
+                            ? "QMS V3 contracts pending — add deployed addresses in src/config/qmsContracts.ts to enable live quoting."
+                            : quoteRes.error
+                              ? "RPC unreachable — cannot fetch live V3 quote right now."
+                              : "Insufficient liquidity for this exact output.";
                         swapInlineAlert.classList.remove("d-none");
                     }
                 }
@@ -2128,7 +2597,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 listItem.querySelector(".token-name")?.textContent || "";
 
             const savedTokens = JSON.parse(
-                localStorage.getItem("customTokens") || "[]",
+                localStorage.getItem(getCustomTokensStorageKey()) || "[]",
             );
             if (
                 !savedTokens.find(
@@ -2138,7 +2607,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             ) {
                 savedTokens.push({ symbol, name, address });
                 localStorage.setItem(
-                    "customTokens",
+                    getCustomTokensStorageKey(),
                     JSON.stringify(savedTokens),
                 );
             }
@@ -2160,12 +2629,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             const addressToRemove = (deleteBtn.getAttribute("data-address") || "").toLowerCase();
 
             let savedTokens = JSON.parse(
-                localStorage.getItem("customTokens") || "[]",
+                localStorage.getItem(getCustomTokensStorageKey()) || "[]",
             );
             savedTokens = savedTokens.filter(
                 (t: Token) => t.address.toLowerCase() !== addressToRemove,
             );
-            localStorage.setItem("customTokens", JSON.stringify(savedTokens));
+            localStorage.setItem(
+                getCustomTokensStorageKey(),
+                JSON.stringify(savedTokens),
+            );
 
             const listItem = target.closest(".token-list-item") as HTMLElement;
             listItem.style.opacity = "0";
@@ -2647,9 +3119,25 @@ document.addEventListener("DOMContentLoaded", async () => {
         poolActionBtn.textContent = "Checking pool state...";
         poolActionBtn.disabled = true;
 
-        // Replace native token placeholder with WSIZE for on-chain reads
-        const actualCaA = caA === NATIVE_TOKEN ? WSIZE : caA;
-        const actualCaB = caB === NATIVE_TOKEN ? WSIZE : caB;
+        // Replace native token placeholder with wrapped native for on-chain reads
+        const wrappedNative = getWrappedNativeForActiveChain();
+        const actualCaA = caA === NATIVE_TOKEN ? wrappedNative : caA;
+        const actualCaB = caB === NATIVE_TOKEN ? wrappedNative : caB;
+
+        if (!isContractsReadyForActiveChain()) {
+            rangeSettingsPanel.classList.add("d-none");
+            initPriceContainer.classList.add("d-none");
+            depositWrapperA.classList.add("d-none");
+            depositWrapperB.classList.add("d-none");
+            poolActionBtn.textContent = "QMS Contracts Pending";
+            poolActionBtn.disabled = true;
+            if (poolRpcBanner && poolRpcBannerText) {
+                poolRpcBannerText.textContent =
+                    "Paste deployed QMS V3 contract addresses in src/config/qmsContracts.ts to initialize or manage QMS pools.";
+                poolRpcBanner.classList.remove("d-none");
+            }
+            return;
+        }
 
         try {
             const [fetchedPoolAddress, decA, decB] = await Promise.all([
@@ -2764,8 +3252,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         const caA = poolTokenABtn.getAttribute("data-ca") as string;
         const caB = poolTokenBBtn.getAttribute("data-ca") as string;
-        const actualCaA = caA === NATIVE_TOKEN ? WSIZE : caA;
-        const actualCaB = caB === NATIVE_TOKEN ? WSIZE : caB;
+        const wrappedNative = getWrappedNativeForActiveChain();
+        const actualCaA = caA === NATIVE_TOKEN ? wrappedNative : caA;
+        const actualCaB = caB === NATIVE_TOKEN ? wrappedNative : caB;
 
         const [token0] = sortAddresses(
             actualCaA as `0x${string}`,
@@ -2925,8 +3414,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         if (!caA || !caB) return;
 
-        const actualCaA = caA === NATIVE_TOKEN ? WSIZE : caA;
-        const actualCaB = caB === NATIVE_TOKEN ? WSIZE : caB;
+        const wrappedNative = getWrappedNativeForActiveChain();
+        const actualCaA = caA === NATIVE_TOKEN ? wrappedNative : caA;
+        const actualCaB = caB === NATIVE_TOKEN ? wrappedNative : caB;
 
         const [token0] = sortAddresses(
             actualCaA as `0x${string}`,
@@ -3135,8 +3625,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 poolActionBtn.textContent = "Initializing Pool...";
                 showLog("loading liquidity process", "info");
 
-                const actualCaA = caA === NATIVE_TOKEN ? WSIZE : caA;
-                const actualCaB = caB === NATIVE_TOKEN ? WSIZE : caB;
+                const wrappedNative = getWrappedNativeForActiveChain();
+                const actualCaA = caA === NATIVE_TOKEN ? wrappedNative : caA;
+                const actualCaB = caB === NATIVE_TOKEN ? wrappedNative : caB;
 
                 const isTokenA0 =
                     actualCaA.toLowerCase() ===
@@ -3151,6 +3642,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                     isTokenA0,
                 );
 
+                if (!signClient) {
+                    openModal(connectModal);
+                    return;
+                }
                 const created = await createPool(
                     caA,
                     caB,
@@ -3215,17 +3710,22 @@ document.addEventListener("DOMContentLoaded", async () => {
                     : safeParseUnits(valB, currentDecB);
 
                 poolActionBtn.textContent = "Checking Balances...";
+                const activeAddr = getConnectedAddress();
+                if (!activeAddr || !signClient) {
+                    openModal(connectModal);
+                    return;
+                }
 
                 const [balA, balB] = await Promise.all([
                     getTokenBalance(
                         caA,
-                        account.address,
+                        activeAddr,
                         publicClient,
                         signClient,
                     ),
                     getTokenBalance(
                         caB,
-                        account.address,
+                        activeAddr,
                         publicClient,
                         signClient,
                     ),
@@ -3241,7 +3741,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
 
                 const positionManagerAddress =
-                    "0xCF1e20C1063B8037A3D281D85Af00a915cC84025" as `0x${string}`;
+                    getActiveNetwork().contracts.positionManager;
 
                 poolActionBtn.textContent = "Checking Allowances...";
 
@@ -3260,7 +3760,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
                     let allowance = await getTokenAllowance(
                         tokenCa,
-                        account.address,
+                        activeAddr,
                         positionManagerAddress,
                         publicClient,
                         signClient,
@@ -3273,7 +3773,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             tokenCa as `0x${string}`,
                             positionManagerAddress,
                             maxUint256,
-                            signClient,
+                            signClient!,
                             publicClient,
                         );
                         if (!isApproved)
@@ -3285,7 +3785,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             await new Promise((res) => setTimeout(res, 1500));
                             allowance = await getTokenAllowance(
                                 tokenCa,
-                                account.address,
+                                activeAddr,
                                 positionManagerAddress,
                                 publicClient,
                                 signClient,
@@ -3310,8 +3810,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                         ? "99999999999999999"
                         : maxPriceInput.value || "99999999999999999";
 
-                const actualCaA = caA === NATIVE_TOKEN ? WSIZE : caA;
-                const actualCaB = caB === NATIVE_TOKEN ? WSIZE : caB;
+                const wrappedNative = getWrappedNativeForActiveChain();
+                const actualCaA = caA === NATIVE_TOKEN ? wrappedNative : caA;
+                const actualCaB = caB === NATIVE_TOKEN ? wrappedNative : caB;
 
                 const isTokenA0 =
                     actualCaA.toLowerCase() ===
@@ -3352,7 +3853,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     amountBDesired,
                     0n,
                     0n,
-                    account.address,
+                    activeAddr,
                     deadline,
                     publicClient,
                     signClient,
@@ -3421,11 +3922,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     const decimalsCache: Record<string, number> = {};
     const getTokenDecimals = async (
         address: string,
-        client: pubClient,
+        client: AnyPublicClient,
     ): Promise<number> => {
         if (address === NATIVE_TOKEN) return 18;
         const SUSDC_ADDRESS = SUSDC_CA.toLowerCase();
         if (address.toLowerCase() === SUSDC_ADDRESS) return 6;
+        const known = getActiveNetwork().tokens.find(
+            (t) => t.address.toLowerCase() === address.toLowerCase(),
+        );
+        if (known) return known.decimals;
 
         if (decimalsCache[address]) return decimalsCache[address];
         try {
@@ -3436,7 +3941,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             })) as number;
             decimalsCache[address] = dec;
             return dec;
-        } catch (e) {
+        } catch {
             console.warn(
                 `Failed to fetch decimals for ${address}, defaulting to 18`,
             );
@@ -3445,10 +3950,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
 
     const loadUserPositions = async () => {
-        if (!isConnected || !account) {
+        const activeAddr = getConnectedAddress();
+        if (!isConnected || !activeAddr) {
             positionsLoading.classList.add("d-none");
             noPositionsMsg.textContent =
                 "Please connect your wallet to view your positions.";
+            noPositionsMsg.classList.remove("d-none");
+            return;
+        }
+
+        if (!isContractsReadyForActiveChain()) {
+            positionsLoading.classList.add("d-none");
+            noPositionsMsg.textContent =
+                "QMS V3 contracts pending — add deployed addresses in src/config/qmsContracts.ts to load QMS positions.";
             noPositionsMsg.classList.remove("d-none");
             return;
         }
@@ -3465,7 +3979,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
 
         try {
-            userTokenIds = await tokenIds(account.address, publicClient);
+            userTokenIds = await tokenIds(activeAddr, publicClient);
 
             if (userTokenIds.length === 0) {
                 positionsLoading.classList.add("d-none");
@@ -3960,11 +4474,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         let bal0 = 0n;
         let bal1 = 0n;
 
-        if (isValidAddress(t0)) {
+        const activeAddr = getConnectedAddress();
+        if (isValidAddress(t0) && activeAddr) {
             try {
                 bal0 = await getTokenBalance(
                     t0,
-                    account.address,
+                    activeAddr,
                     publicClient,
                     signClient,
                 );
@@ -3976,11 +4491,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
 
-        if (isValidAddress(t1)) {
+        if (isValidAddress(t1) && activeAddr) {
             try {
                 bal1 = await getTokenBalance(
                     t1,
-                    account.address,
+                    activeAddr,
                     publicClient,
                     signClient,
                 );
@@ -4239,6 +4754,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     actionExecuteBtn.addEventListener("click", async () => {
         const actionType = actionModalTitle.textContent;
+        const activeAddr = getConnectedAddress();
+        if (!activeAddr || !signClient) {
+            openModal(connectModal);
+            return;
+        }
 
         if (actionType === "Collect Fees") {
             try {
@@ -4248,7 +4768,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
                 const txHash = await collectLiquidityRewards(
                     currentManagePos.tokenId,
-                    account.address,
+                    activeAddr,
                     maxUint128,
                     maxUint128,
                     publicClient,
@@ -4336,7 +4856,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     amount0Min,
                     amount1Min,
                     deadline,
-                    account.address,
+                    activeAddr,
                     publicClient,
                     signClient,
                 );
@@ -4422,14 +4942,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                 // Fetch balances using native-aware helper
                 const bal0 = await getTokenBalance(
                     currentManagePos.token0,
-                    account.address,
+                    activeAddr,
                     publicClient,
                     signClient,
                 );
 
                 const bal1 = await getTokenBalance(
                     currentManagePos.token1,
-                    account.address,
+                    activeAddr,
                     publicClient,
                     signClient,
                 );
@@ -4450,7 +4970,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
 
                 const positionManagerAddress =
-                    "0xCF1e20C1063B8037A3D281D85Af00a915cC84025";
+                    getActiveNetwork().contracts.positionManager;
+                const wrappedNative = getWrappedNativeForActiveChain();
 
                 actionExecuteBtn.textContent = "Checking Allowances...";
 
@@ -4462,14 +4983,16 @@ document.addEventListener("DOMContentLoaded", async () => {
                     if (
                         amountNeeded <= 0n ||
                         tokenCa === NATIVE_TOKEN ||
-                        tokenCa.toLowerCase() === WSIZE.toLowerCase() ||
+                        (getActiveChainKey() === "seismic" &&
+                            tokenCa.toLowerCase() ===
+                                wrappedNative.toLowerCase()) ||
                         tokenCa === zeroAddress
                     )
                         return;
 
                     let allowance = await getTokenAllowance(
                         tokenCa,
-                        account.address,
+                        activeAddr,
                         positionManagerAddress,
                         publicClient,
                         signClient,
@@ -4483,7 +5006,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             tokenCa as `0x${string}`,
                             positionManagerAddress,
                             maxUint256,
-                            signClient,
+                            signClient!,
                             publicClient,
                         );
                         if (!isApproved)
@@ -4495,7 +5018,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             await new Promise((res) => setTimeout(res, 1500));
                             allowance = await getTokenAllowance(
                                 tokenCa,
-                                account.address,
+                                activeAddr,
                                 positionManagerAddress,
                                 publicClient,
                                 signClient,
@@ -4549,12 +5072,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                 let nativeVal = 0n;
                 if (
                     currentManagePos.token0.toLowerCase() ===
-                    WSIZE.toLowerCase()
+                    wrappedNative.toLowerCase()
                 ) {
                     nativeVal = amount0Desired;
                 } else if (
                     currentManagePos.token1.toLowerCase() ===
-                    WSIZE.toLowerCase()
+                    wrappedNative.toLowerCase()
                 ) {
                     nativeVal = amount1Desired;
                 }
@@ -4614,7 +5137,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         const rawPath =
             window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
 
-        if (rawPath === "/dashboard") {
+        if (rawPath === "/trade") {
+            if (getActiveNetwork().supportsAdvancedMode) {
+                setTradingMode("advanced", false);
+            } else {
+                setTradingMode("basic", false);
+            }
+        } else if (rawPath === "/dashboard") {
             switchView("view-dashboard", "nav-dashboard", false);
         } else if (rawPath === "/swap") {
             switchView("view-swap", "nav-swap", false);

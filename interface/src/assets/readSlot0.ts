@@ -1,5 +1,5 @@
 import type { Address } from "viem";
-import type { pubClient } from "./clients";
+import type { AnyPublicClient } from "./clients";
 
 export const slot0Abi = [
     {
@@ -36,44 +36,32 @@ const PRECISION = 10n ** 18n;
 
 export const readPriceFromSlot0 = async (
     pair: Address,
-    publicClient: pubClient,
+    publicClient: AnyPublicClient,
     decimals0: number,
-    decimals1: number
+    decimals1: number,
 ): Promise<bigint> => {
-
     const [sqrtPriceX96] = await publicClient.readContract({
         abi: slot0Abi,
         address: pair,
         functionName: "slot0",
     });
 
+    let price = (sqrtPriceX96 * sqrtPriceX96 * PRECISION) / Q192;
 
-    // price(token1/token0) with 18 decimals precision
-    let price = (
-        sqrtPriceX96 *
-        sqrtPriceX96 *
-        PRECISION
-    ) / Q192;
-
-
-    // adjust token decimals
     if (decimals0 > decimals1) {
-        price = price * (10n ** BigInt(decimals0 - decimals1));
-    } 
-    else if (decimals1 > decimals0) {
-        price = price / (10n ** BigInt(decimals1 - decimals0));
+        price = price * 10n ** BigInt(decimals0 - decimals1);
+    } else if (decimals1 > decimals0) {
+        price = price / 10n ** BigInt(decimals1 - decimals0);
     }
-
 
     return price;
 };
 
 export const readTickFromSlot0 = async (
     pair: Address,
-    publicClient: pubClient
+    publicClient: AnyPublicClient,
 ): Promise<number> => {
-
-    const [, tick,,,,,] = await publicClient.readContract({
+    const [, tick] = await publicClient.readContract({
         abi: slot0Abi,
         address: pair,
         functionName: "slot0",
@@ -82,11 +70,14 @@ export const readTickFromSlot0 = async (
     return tick;
 };
 
-export const readRawSqrtPriceX96 = async(pair:Address,publicClient:pubClient):Promise<bigint> =>{
+export const readRawSqrtPriceX96 = async (
+    pair: Address,
+    publicClient: AnyPublicClient,
+): Promise<bigint> => {
     const [sqrtPriceX96] = await publicClient.readContract({
-        abi:slot0Abi,
-        address:pair,
-        functionName:'slot0'
+        abi: slot0Abi,
+        address: pair,
+        functionName: "slot0",
     });
     return sqrtPriceX96;
-}
+};

@@ -2,9 +2,9 @@ name: Rift CLMM CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, qms]
   pull_request:
-    branches: [main]
+    branches: [main, qms]
 
 jobs:
   interface:
@@ -30,12 +30,34 @@ jobs:
       - name: Typecheck & build production bundle
         env:
           VITE_SEISMIC_RPC_URL: https://testnet-3.seismictest.net/rpc
+          VITE_QMS_RPC_URL: https://rpc.testnet.qms.finance
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_ANON_KEY: ci-placeholder-anon-key
         run: npm run build
 
-  contracts:
-    name: Smart Contracts Build & Test
+  contracts-qms:
+    name: QMS Uniswap V3 (0.8) Build & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts-qms
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Build QMS Uniswap V3 (0.8) contracts
+        run: forge build
+
+      - name: Run QMS Uniswap V3 test suite
+        run: forge test -vv
+
+  contracts-seismic:
+    name: Seismic Hybrid Contracts Build & Test
     runs-on: ubuntu-latest
     defaults:
       run:

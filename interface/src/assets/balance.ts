@@ -1,7 +1,9 @@
 import { erc20Abi, type Address } from "viem";
-import type { pubClient, sigClient } from "./clients";
+import type { AnyPublicClient, AnyWalletClient, sigClient } from "./clients";
 import { showLog } from "./log";
 import { signedReadContract } from "seismic-viem";
+import { getActiveChainKey } from "../config/networks";
+import { isPlaceholderAddress } from "../config/qmsContracts";
 
 const src20Abi = [
     {
@@ -16,9 +18,26 @@ const src20Abi = [
 export const balanceOf = async (
     address: Address,
     user: Address,
-    publicClient: pubClient,
-    signClient: sigClient,
+    publicClient: AnyPublicClient,
+    signClient?: AnyWalletClient | null,
 ): Promise<bigint> => {
+    const chainKey = getActiveChainKey();
+
+    if (chainKey === "qms") {
+        if (isPlaceholderAddress(address)) return 0n;
+        try {
+            return (await publicClient.readContract({
+                abi: erc20Abi,
+                address,
+                functionName: "balanceOf",
+                args: [user],
+            })) as bigint;
+        } catch (err) {
+            console.warn("QMS ERC20 balanceOf failed:", err);
+            return 0n;
+        }
+    }
+
     try {
         return (await publicClient.readContract({
             abi: erc20Abi,
@@ -26,14 +45,15 @@ export const balanceOf = async (
             functionName: "balanceOf",
             args: [user],
         })) as bigint;
-    } catch (e) {
+    } catch {
+        if (!signClient) return 0n;
         try {
-            const bal =  await signedReadContract(signClient, {
+            const bal = (await signedReadContract(signClient as sigClient, {
                 abi: src20Abi,
                 address,
                 functionName: "balanceOf",
                 args: [user],
-            }) as bigint;
+            })) as bigint;
 
             return bal;
         } catch (fallbackError) {

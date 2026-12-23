@@ -144,17 +144,49 @@
 
             <!-- Network & Wallet Section -->
             <div class="header-right">
+                <!-- Basic / Advanced Mode Switch -->
+                <div
+                    class="mode-switch-pill"
+                    id="trade-mode-switch"
+                    role="group"
+                    aria-label="Trading Interface Mode"
+                >
+                    <button
+                        type="button"
+                        id="mode-basic-btn"
+                        class="mode-pill-btn active"
+                        data-mode="basic"
+                    >
+                        Basic
+                    </button>
+                    <button
+                        type="button"
+                        id="mode-advanced-btn"
+                        class="mode-pill-btn"
+                        data-mode="advanced"
+                    >
+                        <span
+                            class="material-icons-round"
+                            style="font-size: 14px"
+                            >candlestick_chart</span
+                        >
+                        <span>Advanced</span>
+                    </button>
+                </div>
+
                 <!-- Network Selector -->
                 <div class="network-selector">
                     <button id="network-btn" class="network-btn glass-btn" aria-expanded="false">
                         <span id="header-rpc-dot" class="network-status-dot"></span>
+                        <span id="header-network-badge" class="network-badge-dot seismic">S</span>
                         <img
+                            id="header-network-logo"
                             src="/brand/seismic-logo.png"
-                            alt="Seismic Logo"
+                            alt="Network Logo"
                             class="network-logo"
                             onerror="this.style.display = 'none'"
                         />
-                        <span class="network-name hide-on-mobile"
+                        <span id="header-network-name" class="network-name hide-on-mobile"
                             >Seismic Testnet</span
                         >
                         <span class="material-icons-round chevron-sm"
@@ -162,27 +194,45 @@
                         >
                     </button>
                     <div id="network-dropdown" class="dropdown-menu hidden">
-                        <div class="dropdown-section-label">Network &amp; RPC Status</div>
-                        <div class="dropdown-item network-option active">
-                            <span id="dropdown-rpc-dot" class="network-status-dot"></span>
-                            <img
-                                src="/brand/seismic-logo.png"
-                                alt="Seismic"
-                                class="network-logo"
-                                onerror="this.style.display = 'none'"
-                            />
+                        <div class="dropdown-section-label">Select Network</div>
+                        <button
+                            type="button"
+                            class="dropdown-item network-option active"
+                            data-chain-option="seismic"
+                        >
+                            <span class="network-badge-dot seismic">S</span>
                             <div class="network-option-meta">
                                 <span>Seismic Testnet</span>
-                                <span id="dropdown-rpc-status" class="rpc-status-subtext">Checking RPC...</span>
+                                <span class="rpc-status-subtext">Chain 5124 · Private TEE V3</span>
                             </div>
-                            <span class="material-icons-round check-icon"
+                            <span class="material-icons-round check-icon network-check"
                                 >check</span
                             >
-                        </div>
-                        <button id="retry-rpc-btn" class="secondary-btn glass-btn rpc-check-btn">
-                            <span class="material-icons-round" style="font-size: 16px">refresh</span>
-                            Check RPC Connection
                         </button>
+                        <button
+                            type="button"
+                            class="dropdown-item network-option"
+                            data-chain-option="qms"
+                        >
+                            <span class="network-badge-dot qms">Q</span>
+                            <div class="network-option-meta">
+                                <span>QMS Testnet 2</span>
+                                <span class="rpc-status-subtext">Chain 19480 · V3 + Advanced</span>
+                            </div>
+                            <span class="material-icons-round check-icon network-check d-none"
+                                >check</span
+                            >
+                        </button>
+                        <div class="dropdown-rpc-footer">
+                            <div class="dropdown-rpc-line">
+                                <span id="dropdown-rpc-dot" class="network-status-dot"></span>
+                                <span id="dropdown-rpc-status" class="rpc-status-subtext">Checking RPC...</span>
+                            </div>
+                            <button id="retry-rpc-btn" class="secondary-btn glass-btn rpc-check-btn">
+                                <span class="material-icons-round" style="font-size: 16px">refresh</span>
+                                Check RPC Connection
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -347,9 +397,9 @@
                 <div class="swap-header">
                     <div class="swap-header-titles">
                         <h2>Swap</h2>
-                        <span class="swap-subtitle-pill">
+                        <span id="swap-subtitle-pill" class="swap-subtitle-pill">
                             <span class="material-icons-round" style="font-size: 12px">verified_user</span>
-                            Shielded V3
+                            <span id="swap-subtitle-text">Shielded V3</span>
                         </span>
                     </div>
                     <button
@@ -547,11 +597,619 @@
                 </div>
             </div>
 
+            <!-- ==================== ADVANCED TRADINGVIEW VIEW (QMS) ==================== -->
+            <div
+                id="view-advanced"
+                class="view-section advanced-terminal-shell d-none"
+            >
+                <!-- Top Market Ticker Strip -->
+                <div class="adv-topbar">
+                    <div class="adv-pair-cluster">
+                        <div class="relative-container">
+                            <button
+                                type="button"
+                                id="adv-pair-selector-btn"
+                                class="adv-pair-btn"
+                            >
+                                <span
+                                    id="adv-active-pair-icon"
+                                    class="adv-chip-dot"
+                                    style="background: linear-gradient(135deg, #c21e40 0%, #7f1027 100%)"
+                                    >Q</span
+                                >
+                                <span id="adv-active-pair-label">QMS / USDC</span>
+                                <span class="material-icons-round" style="font-size: 18px"
+                                    >expand_more</span
+                                >
+                            </button>
+                            <div
+                                id="adv-pair-dropdown"
+                                class="adv-pair-dropdown hidden"
+                            ></div>
+                        </div>
+
+                        <div class="adv-market-stats">
+                            <div class="adv-stat-box">
+                                <span class="adv-stat-label">PRICE</span>
+                                <span id="adv-stat-price" class="adv-stat-val mono-num">$0.08420</span>
+                            </div>
+                            <div class="adv-stat-box">
+                                <span class="adv-stat-label">24H CHANGE</span>
+                                <span id="adv-stat-change" class="adv-stat-val mono-num adv-up">+6.15%</span>
+                            </div>
+                            <div class="adv-stat-box">
+                                <span class="adv-stat-label">24H VOLUME</span>
+                                <span id="adv-stat-vol" class="adv-stat-val mono-num">$701K</span>
+                            </div>
+                            <div class="adv-stat-box hide-on-mobile">
+                                <span class="adv-stat-label">POOL FEE</span>
+                                <span id="adv-stat-fee" class="adv-stat-val mono-num">0.30%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="adv-ticker-chips" class="adv-ticker-chips"></div>
+                </div>
+
+                <!-- Main 3-Column Trading Grid -->
+                <div class="adv-main-grid">
+                    <!-- Column 1: TradingView Chart -->
+                    <section id="adv-chart-section" class="adv-chart-col">
+                        <!-- Chart / Details Sub-tabs -->
+                        <div class="adv-pane-tabs">
+                            <button
+                                type="button"
+                                class="adv-chart-pane-tab active"
+                                data-tab="chart"
+                            >
+                                Chart
+                            </button>
+                            <button
+                                type="button"
+                                class="adv-chart-pane-tab"
+                                data-tab="details"
+                            >
+                                Details
+                            </button>
+                            <span class="adv-pane-right-tag">QMS Network · Uniswap V3 (0.8)</span>
+                        </div>
+
+                        <!-- Chart Canvas Wrapper -->
+                        <div id="adv-chart-canvas-wrap" class="adv-chart-canvas-wrap">
+                            <!-- Top Chart Controls Bar -->
+                            <div class="adv-chart-toolbar">
+                                <div class="adv-toolbar-group">
+                                    <button type="button" class="adv-tf-btn" data-tf="1m">1m</button>
+                                    <button type="button" class="adv-tf-btn" data-tf="5m">5m</button>
+                                    <button type="button" class="adv-tf-btn" data-tf="15m">15m</button>
+                                    <button type="button" class="adv-tf-btn active" data-tf="1h">1h</button>
+                                    <button type="button" class="adv-tf-btn" data-tf="4h">4h</button>
+                                    <button type="button" class="adv-tf-btn" data-tf="1d">1d</button>
+                                </div>
+
+                                <span class="adv-toolbar-sep"></span>
+
+                                <div class="adv-toolbar-group">
+                                    <button
+                                        type="button"
+                                        id="adv-style-candles"
+                                        class="adv-icon-tool active"
+                                        title="Candlesticks"
+                                    >
+                                        <span class="material-icons-round">candlestick_chart</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="adv-style-line"
+                                        class="adv-icon-tool"
+                                        title="Line Chart"
+                                    >
+                                        <span class="material-icons-round">show_chart</span>
+                                    </button>
+                                </div>
+
+                                <span class="adv-toolbar-sep"></span>
+
+                                <div class="relative-container">
+                                    <button
+                                        type="button"
+                                        id="adv-indicators-btn"
+                                        class="adv-indicators-btn"
+                                    >
+                                        <span class="adv-fx-badge">fx</span>
+                                        <span>Indicators</span>
+                                    </button>
+                                    <div
+                                        id="adv-indicators-menu"
+                                        class="adv-indicators-menu hidden"
+                                    >
+                                        <div class="adv-ind-menu-title">Technical Overlays</div>
+                                        <label class="adv-ind-option">
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="ema9" checked />
+                                            <span class="adv-ind-swatch" style="background:#f59e0b"></span>
+                                            <span>EMA 9</span>
+                                        </label>
+                                        <label class="adv-ind-option">
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="ema21" checked />
+                                            <span class="adv-ind-swatch" style="background:#38bdf8"></span>
+                                            <span>EMA 21</span>
+                                        </label>
+                                        <label class="adv-ind-option">
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="sma50" />
+                                            <span class="adv-ind-swatch" style="background:#c084fc"></span>
+                                            <span>SMA 50</span>
+                                        </label>
+                                        <label class="adv-ind-option">
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="bb" />
+                                            <span class="adv-ind-swatch" style="background:#e6d3c1"></span>
+                                            <span>Bollinger Bands (20, 2)</span>
+                                        </label>
+                                        <label class="adv-ind-option">
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="volume" checked />
+                                            <span class="adv-ind-swatch" style="background:#10b981"></span>
+                                            <span>Volume Histogram</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="adv-toolbar-right">
+                                    <button
+                                        type="button"
+                                        id="adv-undo-draw-btn"
+                                        class="adv-icon-tool"
+                                        title="Undo Drawing"
+                                    >
+                                        <span class="material-icons-round">undo</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="adv-reset-zoom-btn"
+                                        class="adv-icon-tool"
+                                        title="Fit Chart"
+                                    >
+                                        <span class="material-icons-round">center_focus_strong</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="adv-fullscreen-btn"
+                                        class="adv-icon-tool"
+                                        title="Toggle Fullscreen"
+                                    >
+                                        <span class="material-icons-round">fullscreen</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Left Drawing Rail + TradingView Canvas -->
+                            <div class="adv-chart-workspace">
+                                <aside class="adv-draw-rail" aria-label="Drawing Tools">
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn active"
+                                        data-tool="crosshair"
+                                        title="Crosshair"
+                                    >
+                                        <span class="material-icons-round">gps_fixed</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
+                                        data-tool="trendline"
+                                        title="Trendline (Click 2 points)"
+                                    >
+                                        <span class="material-icons-round">timeline</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
+                                        data-tool="hline"
+                                        title="Horizontal Support / Resistance Line"
+                                    >
+                                        <span class="material-icons-round">horizontal_rule</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
+                                        data-tool="measure"
+                                        title="Price Range Measure (Click 2 points)"
+                                    >
+                                        <span class="material-icons-round">straighten</span>
+                                    </button>
+                                    <div class="adv-draw-rail-spacer"></div>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
+                                        data-tool="clear"
+                                        title="Clear All Drawings"
+                                    >
+                                        <span class="material-icons-round">delete_outline</span>
+                                    </button>
+                                </aside>
+
+                                <div class="adv-canvas-stage">
+                                    <div id="adv-chart-legend" class="adv-chart-legend"></div>
+                                    <div id="adv-tv-chart" class="adv-tv-chart"></div>
+                                    <svg id="adv-draw-overlay" class="adv-draw-overlay"></svg>
+
+                                    <!-- Unsupported Custom Pair Overlay -->
+                                    <div id="adv-custom-unsupported" class="adv-unsupported-overlay d-none">
+                                        <div class="adv-unsupported-card">
+                                            <span class="material-icons-round adv-unsupported-icon">query_stats</span>
+                                            <h3>Custom pairs are not supported yet</h3>
+                                            <p>
+                                                OHLCV charting is enabled for curated QMS markets
+                                                (<code>QMS/USDC</code>, <code>WETH/USDC</code>, <code>WBTC/USDC</code>, <code>USDT/USDC</code>)
+                                                to keep indexing fast and free of RPC limits. You can still execute Market Swaps in the right panel.
+                                            </p>
+                                            <button
+                                                type="button"
+                                                id="adv-back-curated-btn"
+                                                class="primary-btn glass-btn"
+                                            >
+                                                Switch to QMS / USDC
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Bottom Chart Range & Scale Bar -->
+                            <div class="adv-chart-footer">
+                                <div class="adv-toolbar-group">
+                                    <button type="button" class="adv-range-btn" data-bars="150">3m</button>
+                                    <button type="button" class="adv-range-btn active" data-bars="90">5d</button>
+                                    <button type="button" class="adv-range-btn" data-bars="36">1d</button>
+                                </div>
+                                <div class="adv-toolbar-group">
+                                    <button type="button" id="adv-scale-log" class="adv-scale-btn">log</button>
+                                    <button type="button" id="adv-scale-auto" class="adv-scale-btn active">auto</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Pool Details Pane -->
+                        <div id="adv-pair-details-pane" class="adv-pair-details-pane d-none"></div>
+                    </section>
+
+                    <!-- Column 2: Orderbook (Coming Soon) | Trades -->
+                    <section class="adv-mid-col">
+                        <div class="adv-pane-tabs">
+                            <button type="button" class="adv-mid-tab active" data-tab="orderbook">
+                                Orderbook
+                            </button>
+                            <button type="button" class="adv-mid-tab" data-tab="trades">
+                                Trades
+                            </button>
+                        </div>
+
+                        <!-- Orderbook Coming Soon Pane -->
+                        <div id="adv-pane-orderbook" class="adv-mid-body adv-orderbook-wrap">
+                            <div class="adv-ob-ghost" aria-hidden="true">
+                                <div class="adv-ob-head mono-num">
+                                    <span>PRICE USDC</span>
+                                    <span>SIZE</span>
+                                    <span>TOTAL</span>
+                                </div>
+                                <div class="adv-ob-row ask mono-num"><span>0.08510</span><span>4.75K</span><span>742K</span></div>
+                                <div class="adv-ob-row ask mono-num"><span>0.08490</span><span>6.74K</span><span>737K</span></div>
+                                <div class="adv-ob-row ask mono-num"><span>0.08465</span><span>3.10K</span><span>730K</span></div>
+                                <div class="adv-ob-row ask mono-num"><span>0.08450</span><span>5.99K</span><span>727K</span></div>
+                                <div class="adv-ob-row ask mono-num"><span>0.08435</span><span>6.01K</span><span>721K</span></div>
+                                <div class="adv-ob-spread mono-num"><span>0.00015</span><span>SPREAD</span><span>0.18%</span></div>
+                                <div class="adv-ob-row bid mono-num"><span>0.08420</span><span>12.6K</span><span>126K</span></div>
+                                <div class="adv-ob-row bid mono-num"><span>0.08405</span><span>24.1K</span><span>367K</span></div>
+                                <div class="adv-ob-row bid mono-num"><span>0.08390</span><span>49.9K</span><span>417K</span></div>
+                                <div class="adv-ob-row bid mono-num"><span>0.08375</span><span>25.0K</span><span>442K</span></div>
+                                <div class="adv-ob-row bid mono-num"><span>0.08350</span><span>25.0K</span><span>467K</span></div>
+                            </div>
+                            <div class="adv-coming-soon-overlay">
+                                <div class="adv-cs-badge">
+                                    <span class="material-icons-round">view_list</span>
+                                    <span>COMING SOON</span>
+                                </div>
+                                <h4>On-Chain Orderbook</h4>
+                                <p>
+                                    Hybrid CLOB + concentrated liquidity depth is in development for QMS Network. Swaps route via Rift V3 AMM pools today.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Live Pool Trades Pane -->
+                        <div id="adv-pane-trades" class="adv-mid-body d-none">
+                            <div class="adv-ob-head mono-num">
+                                <span id="adv-trades-col-price">PRICE (USDC)</span>
+                                <span id="adv-trades-col-size">SIZE (QMS)</span>
+                                <span>TIME</span>
+                            </div>
+                            <div id="adv-trades-list" class="adv-trades-list"></div>
+                        </div>
+                    </section>
+
+                    <!-- Column 3: Buy / Sell Execution Panel -->
+                    <section class="adv-order-col">
+                        <div class="adv-side-switch">
+                            <button type="button" id="adv-side-buy" class="adv-side-btn buy active">
+                                Buy
+                            </button>
+                            <button type="button" id="adv-side-sell" class="adv-side-btn sell">
+                                Sell
+                            </button>
+                        </div>
+
+                        <div class="adv-order-type-tabs">
+                            <button type="button" class="adv-order-type-tab active" data-order-type="market">
+                                Market
+                            </button>
+                            <button type="button" class="adv-order-type-tab" data-order-type="limit">
+                                Limit
+                                <span class="adv-soon-dot">Soon</span>
+                            </button>
+                            <button type="button" class="adv-order-type-tab" data-order-type="scale">
+                                Scale
+                                <span class="adv-soon-dot">Soon</span>
+                            </button>
+                        </div>
+
+                        <!-- Market Form Body -->
+                        <div id="adv-market-form-body" class="adv-order-form">
+                            <div class="adv-avail-row">
+                                <span class="adv-muted">Available to trade</span>
+                                <span id="adv-avail-balance" class="mono-num">0 USDC</span>
+                            </div>
+
+                            <div class="adv-amount-field">
+                                <span class="adv-field-prefix">Amount</span>
+                                <input
+                                    type="number"
+                                    id="adv-order-amount"
+                                    min="0"
+                                    step="any"
+                                    inputmode="decimal"
+                                    placeholder="0.00"
+                                    class="adv-amount-input mono-num"
+                                />
+                                <span id="adv-order-token-symbol" class="adv-token-pill">USDC</span>
+                            </div>
+
+                            <!-- Percentage Slider -->
+                            <div class="adv-slider-row">
+                                <div class="adv-slider-wrap">
+                                    <input
+                                        type="range"
+                                        id="adv-pct-slider"
+                                        min="0"
+                                        max="100"
+                                        step="1"
+                                        value="0"
+                                        class="adv-pct-slider"
+                                    />
+                                    <div class="adv-pct-ticks">
+                                        <button type="button" class="adv-pct-tick" data-pct="0">0%</button>
+                                        <button type="button" class="adv-pct-tick" data-pct="25">25%</button>
+                                        <button type="button" class="adv-pct-tick" data-pct="50">50%</button>
+                                        <button type="button" class="adv-pct-tick" data-pct="75">75%</button>
+                                        <button type="button" class="adv-pct-tick" data-pct="100">100%</button>
+                                    </div>
+                                </div>
+                                <div id="adv-pct-readout" class="adv-pct-box mono-num">0 %</div>
+                            </div>
+
+                            <button
+                                type="button"
+                                id="adv-submit-order-btn"
+                                class="adv-submit-btn neutral"
+                            >
+                                Connect Wallet
+                            </button>
+
+                            <div class="adv-summary-box">
+                                <div class="adv-summary-row">
+                                    <span>Order size</span>
+                                    <span id="adv-summary-size" class="mono-num">-</span>
+                                </div>
+                                <div class="adv-summary-row">
+                                    <span>Order value</span>
+                                    <span id="adv-summary-value" class="mono-num">-</span>
+                                </div>
+                                <div class="adv-summary-row">
+                                    <span>Est. price</span>
+                                    <span id="adv-summary-price" class="mono-num">-</span>
+                                </div>
+                                <div class="adv-summary-row">
+                                    <span>Est. received</span>
+                                    <span id="adv-summary-received" class="mono-num">-</span>
+                                </div>
+                                <div class="adv-summary-row">
+                                    <span>Slippage</span>
+                                    <button
+                                        type="button"
+                                        id="adv-slippage-trigger"
+                                        class="adv-slip-btn mono-num"
+                                    >
+                                        <span id="adv-summary-slippage">Est: - | Max: 0.3%</span>
+                                    </button>
+                                </div>
+                                <div class="adv-summary-row">
+                                    <span>Fees</span>
+                                    <span id="adv-summary-fees" class="mono-num">0.3000% V3 Pool</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Limit / Scale Coming Soon Card -->
+                        <div id="adv-limit-coming-soon" class="adv-limit-cs d-none">
+                            <div class="adv-cs-badge">
+                                <span class="material-icons-round">schedule</span>
+                                <span>COMING SOON</span>
+                            </div>
+                            <h4 id="adv-coming-soon-title">Limit Orders — Coming Soon</h4>
+                            <p>
+                                Non-custodial on-chain limit &amp; scale orders are under development for QMS Network. Execute instant V3 swaps using Market orders.
+                            </p>
+                            <button
+                                type="button"
+                                id="adv-switch-to-market-btn"
+                                class="secondary-btn glass-btn w-full"
+                            >
+                                Switch to Market Order
+                            </button>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Bottom Portfolio Panel -->
+                <section class="adv-bottom-section">
+                    <div class="adv-pane-tabs">
+                        <button type="button" class="adv-bottom-tab active" data-btab="balances">
+                            Balances
+                        </button>
+                        <button type="button" class="adv-bottom-tab" data-btab="open-orders">
+                            Open Orders
+                            <span class="adv-soon-dot">Soon</span>
+                        </button>
+                        <button type="button" class="adv-bottom-tab" data-btab="history">
+                            Trade History
+                        </button>
+                        <button type="button" class="adv-bottom-tab" data-btab="positions">
+                            LP Positions
+                        </button>
+                    </div>
+
+                    <div id="adv-bottom-balances" class="adv-bottom-body">
+                        <table class="adv-table">
+                            <thead>
+                                <tr>
+                                    <th>TOKEN</th>
+                                    <th>BALANCE</th>
+                                    <th>MARK PRICE</th>
+                                    <th>USD VALUE</th>
+                                    <th class="text-right">ACTION</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adv-balances-tbody"></tbody>
+                        </table>
+                    </div>
+
+                    <div id="adv-bottom-open-orders" class="adv-bottom-body d-none">
+                        <div class="adv-empty-panel horizontal">
+                            <span class="material-icons-round">receipt_long</span>
+                            <div>
+                                <strong>Open Limit Orders — Coming Soon</strong>
+                                <p>Resting limit &amp; range orders will appear here once the QMS orderbook module goes live.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="adv-bottom-history" class="adv-bottom-body d-none">
+                        <table class="adv-table">
+                            <thead>
+                                <tr>
+                                    <th>TIME</th>
+                                    <th>PAIR</th>
+                                    <th>SIDE</th>
+                                    <th>SOLD</th>
+                                    <th>RECEIVED</th>
+                                    <th class="text-right">EXPLORER</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adv-history-tbody"></tbody>
+                        </table>
+                    </div>
+
+                    <div id="adv-bottom-positions" class="adv-bottom-body d-none">
+                        <div class="adv-empty-panel horizontal">
+                            <span class="material-icons-round">water_drop</span>
+                            <div>
+                                <strong>Concentrated Liquidity NFT Positions</strong>
+                                <p>Manage your QMS V3 liquidity ranges, collect LP fees, or open new pools in the Pool tab.</p>
+                            </div>
+                            <button
+                                type="button"
+                                id="adv-go-pool-positions-btn"
+                                class="secondary-btn glass-btn"
+                            >
+                                Open My Positions
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Kuru-style Bottom Status Bar -->
+                <div class="adv-statusbar">
+                    <div class="adv-status-left mono-num">
+                        <span id="adv-status-dot" class="network-status-dot"></span>
+                        <span id="adv-status-text">Connected · QMS Testnet 2</span>
+                        <span class="adv-status-sep">|</span>
+                        <span id="adv-live-block">Syncing block...</span>
+                    </div>
+                    <div class="adv-status-right">
+                        <a href="https://testnet.qmsscan.io" target="_blank" rel="noopener noreferrer">QMS Explorer</a>
+                        <a href="https://faucet.testnet.qms.finance" target="_blank" rel="noopener noreferrer">QMS Faucet</a>
+                        <a href="https://github.com/Shahrokh20000/rift-clmm/tree/qms" target="_blank" rel="noopener noreferrer">GitHub</a>
+                        <a href="https://x.com/riftprotocolxyz" target="_blank" rel="noopener noreferrer">@riftprotocolxyz</a>
+                    </div>
+                </div>
+            </div>
+
             <!-- ==================== FAUCET VIEW ==================== -->
             <div
                 id="view-faucet"
                 class="faucet-container glass-panel view-section d-none"
             >
+                <!-- QMS Network Testnet Faucet Section -->
+                <div id="qms-faucet-section" class="d-none">
+                    <div class="swap-header faucet-top-header">
+                        <div>
+                            <span class="eyebrow-tag">QMS Network Testnet 2 · Chain 19480</span>
+                            <h2>QMS Testnet Faucet</h2>
+                        </div>
+                        <p class="faucet-subtitle">
+                            Claim native QMS gas tokens from the official QMS Network faucet to test standard EVM Uniswap V3 swaps &amp; liquidity pools.
+                        </p>
+                    </div>
+                    <div class="qms-faucet-card glass-panel">
+                        <div class="qms-faucet-meta">
+                            <div>
+                                <div class="qms-meta-label">Network Name</div>
+                                <div class="qms-meta-val">QMS Testnet 2</div>
+                            </div>
+                            <div>
+                                <div class="qms-meta-label">Chain ID</div>
+                                <div class="qms-meta-val mono-num">19480 (0x4c18)</div>
+                            </div>
+                            <div>
+                                <div class="qms-meta-label">RPC Endpoint</div>
+                                <div class="qms-meta-val mono-num">https://rpc.testnet.qms.finance</div>
+                            </div>
+                            <div>
+                                <div class="qms-meta-label">Block Explorer</div>
+                                <div class="qms-meta-val mono-num">https://testnet.qmsscan.io</div>
+                            </div>
+                        </div>
+                        <div class="qms-faucet-actions">
+                            <a
+                                href="https://faucet.testnet.qms.finance"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="primary-btn glass-btn"
+                            >
+                                <span class="material-icons-round" style="font-size: 18px">bolt</span>
+                                Open Official QMS Faucet
+                            </a>
+                            <button
+                                type="button"
+                                id="qms-add-network-btn"
+                                class="secondary-btn glass-btn"
+                            >
+                                <span class="material-icons-round" style="font-size: 18px">add_circle_outline</span>
+                                Add QMS Testnet to Wallet
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Seismic Testnet Faucet Section -->
+                <div id="seismic-faucet-section">
                 <div class="swap-header faucet-top-header">
                     <div>
                         <span class="eyebrow-tag">Seismic Testnet</span>
@@ -758,6 +1416,7 @@
                             Claim GMIC
                         </button>
                     </div>
+                </div>
                 </div>
             </div>
 
@@ -1861,13 +2520,29 @@
             <div id="connect-modal" class="modal hidden">
                 <div class="modal-content glass-panel">
                     <div class="modal-header">
-                        <h3>Connect Seismic Wallet</h3>
+                        <h3 id="connect-modal-title">Connect Seismic Wallet</h3>
                         <button class="close-btn" id="close-connect" aria-label="Close">
                             <span class="material-icons-round">close</span>
                         </button>
                     </div>
                     <div class="modal-body">
-                        <p class="modal-desc">
+                        <!-- QMS Standard EVM Browser Wallet Option (Shown on QMS Chain) -->
+                        <div id="qms-injected-wallet-box" class="qms-injected-wallet-box d-none">
+                            <p class="modal-desc">
+                                Connect with MetaMask, Rabby, or any standard EVM browser wallet on <strong>QMS Testnet 2 (Chain ID 19480)</strong> via standard <code>viem</code>.
+                            </p>
+                            <button
+                                type="button"
+                                id="connect-injected-btn"
+                                class="primary-btn glass-btn w-full"
+                            >
+                                <span class="material-icons-round" style="font-size: 18px">account_balance_wallet</span>
+                                Connect Browser Wallet (MetaMask / Rabby)
+                            </button>
+                            <div class="wallet-divider-or"><span>or use a testnet session key</span></div>
+                        </div>
+
+                        <p id="connect-pk-desc" class="modal-desc">
                             Enter a testnet private key or generate an ephemeral burner wallet to sign encrypted Seismic TEE transactions.
                         </p>
                         <div class="security-notice-box">
@@ -1909,6 +2584,76 @@
                                     >bolt</span
                                 >
                                 Connect
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Private Chain Unsupported Modal (Advanced Mode Gate on Seismic) -->
+            <div id="private-chain-modal" class="modal hidden">
+                <div class="modal-content glass-panel modal-md">
+                    <div class="modal-header">
+                        <h3>Advanced Trading Unsupported</h3>
+                        <button class="close-btn" id="close-private-chain-x" aria-label="Close">
+                            <span class="material-icons-round">close</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="private-gate-callout">
+                            <span class="material-icons-round private-gate-icon">lock_clock</span>
+                            <div>
+                                <h4>Private Chain Restriction</h4>
+                                <p>
+                                    Advanced trading is not supported for private chains yet. Switch chain to <strong>QMS Testnet 2</strong> and retry.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="modal-actions mt-1rem">
+                            <button
+                                type="button"
+                                id="close-private-chain-modal"
+                                class="secondary-btn glass-btn"
+                            >
+                                Stay in Basic
+                            </button>
+                            <button
+                                type="button"
+                                id="switch-to-qms-adv-btn"
+                                class="primary-btn glass-btn"
+                            >
+                                <span class="material-icons-round" style="font-size: 18px">swap_horiz</span>
+                                Switch to QMS Testnet
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Custom Pair Loader Modal (Advanced Mode) -->
+            <div id="custom-pair-modal" class="modal hidden">
+                <div class="modal-content glass-panel modal-md">
+                    <div class="modal-header">
+                        <h3>Load Custom QMS Pair</h3>
+                        <button class="close-btn" id="close-custom-pair-modal" aria-label="Close">
+                            <span class="material-icons-round">close</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="modal-desc">
+                            Enter any ERC-20 pair on QMS Testnet 2. Note: TradingView OHLCV charts only index curated pairs — custom pairs will display an unsupported notice on the chart while allowing Market Swaps.
+                        </p>
+                        <div class="custom-pair-form">
+                            <div class="custom-pair-row">
+                                <input type="text" id="custom-base-symbol" placeholder="Base Symbol (e.g. RFT)" value="RFT" class="glass-input" />
+                                <input type="text" id="custom-quote-symbol" placeholder="Quote Symbol (e.g. USDC)" value="USDC" class="glass-input" />
+                            </div>
+                            <input type="text" id="custom-base-address" placeholder="Base Token Address (0x...)" class="glass-input mono-num w-full" />
+                            <input type="text" id="custom-quote-address" placeholder="Quote Token Address (optional, defaults to USDC)" class="glass-input mono-num w-full" />
+                        </div>
+                        <div class="modal-actions mt-1rem">
+                            <button type="button" id="confirm-custom-pair-btn" class="primary-btn glass-btn w-full">
+                                Open Custom Pair
                             </button>
                         </div>
                     </div>
