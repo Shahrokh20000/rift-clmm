@@ -3,13 +3,14 @@
 // ============================================================================
 // Pure HTML + CSS + TypeScript (zero React!).
 // Wired directly to standard viem for QMS Testnet 2 (Chain ID 19480):
-//   - Top Ticker Strip with curated QMS markets + Custom Pair modal
-//   - TradingView Lightweight Charts v5 + Indicators + Left Drawing Toolbar
+//   - Official SVG Token Logos across ticker, pair dropdown, order ticket & balances
+//   - Pro TradingView Chart (0 indicators active by default, logical-coordinate
+//     drawing engine with Trendline/Ray/HLine/Channel/Fib/Rect/Measure/Text +
+//     Magnet Snap + Undo/Redo + Visibility + PNG Snapshot + %/log/auto + Live Clock)
 //   - Curated pair guard ("Custom pairs are not supported yet")
-//   - Orderbook (Coming Soon) | Live Pool Trades panel
-//   - Buy/Sell execution panel: Market (QMS V3 Swap) | Limit (Coming Soon) | Scale (Coming Soon)
-//   - Bottom Portfolio Panel: Balances | Open Orders (Coming Soon) | Trade History | Positions
-//   - Live QMS Testnet block ticker bar
+//   - Orderbook (Coming Soon) | Live Pool Trades
+//   - Buy/Sell execution panel: Market (QMS V3 Swap) | Limit & Scale (Coming Soon)
+//   - Bottom Portfolio Panel + Responsive Mobile Switcher + Live QMS Block Ticker
 
 import { formatUnits, maxUint256, parseUnits, type Address } from "viem";
 import {
@@ -24,6 +25,7 @@ import {
     isQmsContractsConfigured,
     type CuratedMarketPair,
 } from "../config/qmsContracts";
+import { renderTokenLogoHtml } from "../config/tokenLogos";
 import {
     loadChartFeed,
     type ChartTimeframe,
@@ -100,7 +102,9 @@ const formatUsdCompact = (num: number): string => {
 
 const formatTokenNum = (val: number, maxDecimals = 6): string => {
     if (!Number.isFinite(val) || val === 0) return "0";
-    if (val >= 1000) return val.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    if (val >= 1000) {
+        return val.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    }
     return parseFloat(val.toFixed(maxDecimals)).toString();
 };
 
@@ -128,6 +132,7 @@ export class AdvancedTerminalController {
     private recentPoolTrades: PoolTradeTick[] = [];
     private balancesMap: Record<string, bigint> = {};
     private blockTimer: ReturnType<typeof setInterval> | null = null;
+    private clockTimer: ReturnType<typeof setInterval> | null = null;
     private initialized = false;
     private quoteSeq = 0;
     private latestQuoteOut = 0;
@@ -150,13 +155,28 @@ export class AdvancedTerminalController {
             "adv-draw-overlay",
         ) as unknown as SVGSVGElement | null;
         const legendEl = document.getElementById("adv-chart-legend");
+        const selBarEl = document.getElementById("adv-selection-bar");
 
         if (chartHost && overlaySvg && legendEl) {
             this.chartCtrl = new AdvancedChartController(
                 chartHost,
                 overlaySvg,
                 legendEl,
+                selBarEl,
             );
+            this.chartCtrl.onToolChanged = (tool) => {
+                this.highlightDrawingToolBtn(tool);
+            };
+            this.chartCtrl.onDrawingsChanged = (_count, canUndo, canRedo) => {
+                const undoBtn = document.getElementById(
+                    "adv-undo-draw-btn",
+                ) as HTMLButtonElement | null;
+                const redoBtn = document.getElementById(
+                    "adv-redo-draw-btn",
+                ) as HTMLButtonElement | null;
+                if (undoBtn) undoBtn.disabled = !canUndo;
+                if (redoBtn) redoBtn.disabled = !canRedo;
+            };
             this.chartCtrl.init();
         }
 
@@ -167,6 +187,7 @@ export class AdvancedTerminalController {
         this.selectMarket(QMS_CURATED_PAIRS[0]);
         this.refreshBalances();
         this.refreshLiveBlock();
+        this.startChartClock();
         this.renderTradeHistory();
         this.renderBottomTab("balances");
 
@@ -186,9 +207,39 @@ export class AdvancedTerminalController {
     public onVisibilityShown(): void {
         setTimeout(() => {
             this.chartCtrl?.resizeNow();
-        }, 40);
+        }, 50);
         this.refreshBalances();
         this.refreshLiveBlock();
+    }
+
+    private startChartClock(): void {
+        const updateClock = () => {
+            const el = document.getElementById("adv-chart-clock");
+            if (!el) return;
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, "0");
+            const mm = String(now.getMinutes()).padStart(2, "0");
+            const ss = String(now.getSeconds()).padStart(2, "0");
+            const tzOff = -now.getTimezoneOffset();
+            const sign = tzOff >= 0 ? "+" : "-";
+            const tzH = Math.floor(Math.abs(tzOff) / 60);
+            const tzM = Math.abs(tzOff) % 60;
+            const tzStr = tzM > 0 ? `${sign}${tzH}:${String(tzM).padStart(2, "0")}` : `${sign}${tzH}`;
+            el.textContent = `${hh}:${mm}:${ss} (UTC${tzStr})`;
+        };
+        updateClock();
+        this.clockTimer = setInterval(updateClock, 1000);
+    }
+
+    private highlightDrawingToolBtn(tool: DrawingTool): void {
+        document
+            .querySelectorAll<HTMLButtonElement>(".adv-draw-tool-btn[data-tool]")
+            .forEach((b) => {
+                const t = b.dataset.tool;
+                if (t && t !== "clear" && t !== "magnet" && t !== "visibility") {
+                    b.classList.toggle("active", t === tool);
+                }
+            });
     }
 
     private getTokenColor(symbol: string): string {
@@ -207,7 +258,9 @@ export class AdvancedTerminalController {
             const active = this.activeMarket.id === p.id ? "active" : "";
             return `
                 <button type="button" class="adv-ticker-chip ${active}" data-pair-id="${p.id}">
-                    <span class="adv-chip-dot" style="background:${this.getTokenColor(p.baseSymbol)}">${p.baseSymbol.charAt(0)}</span>
+                    <span class="adv-chip-dot" style="background:${this.getTokenColor(p.baseSymbol)}">
+                        ${renderTokenLogoHtml(p.baseSymbol)}
+                    </span>
                     <span class="adv-chip-sym">${p.baseSymbol}</span>
                     <span class="adv-chip-price mono-num">$${p.previewPrice.toFixed(p.pricePrecision)}</span>
                     <span class="adv-chip-chg mono-num ${up ? "adv-up" : "adv-down"}">${up ? "+" : ""}${p.previewChange24h.toFixed(2)}%</span>
@@ -244,7 +297,9 @@ export class AdvancedTerminalController {
             return `
                 <button type="button" class="adv-pair-option ${this.activeMarket.id === p.id ? "active" : ""}" data-pair-id="${p.id}">
                     <div class="adv-pair-opt-left">
-                        <span class="adv-chip-dot" style="background:${this.getTokenColor(p.baseSymbol)}">${p.baseSymbol.charAt(0)}</span>
+                        <span class="adv-chip-dot adv-chip-dot-md" style="background:${this.getTokenColor(p.baseSymbol)}">
+                            ${renderTokenLogoHtml(p.baseSymbol)}
+                        </span>
                         <div>
                             <div class="adv-pair-opt-name">${p.baseSymbol} / ${p.quoteSymbol}</div>
                             <div class="adv-pair-opt-sub">V3 • ${p.fee / 10000}% · Curated</div>
@@ -264,7 +319,7 @@ export class AdvancedTerminalController {
             <div class="adv-pair-menu-sep"></div>
             <button type="button" class="adv-pair-option adv-pair-opt-custom" id="adv-menu-custom-pair">
                 <div class="adv-pair-opt-left">
-                    <span class="material-icons-round" style="font-size:16px;color:var(--brand-gold)">add_circle_outline</span>
+                    <span class="material-icons-round" style="font-size:18px;color:var(--brand-gold)">add_circle_outline</span>
                     <div>
                         <div class="adv-pair-opt-name">Load Custom Pair</div>
                         <div class="adv-pair-opt-sub">Swap supported · Chart unsupported</div>
@@ -337,21 +392,27 @@ export class AdvancedTerminalController {
             });
         });
 
-        // Chart style (Candles / Line)
-        document.getElementById("adv-style-candles")?.addEventListener("click", () => {
-            document.getElementById("adv-style-candles")?.classList.add("active");
-            document.getElementById("adv-style-line")?.classList.remove("active");
-            this.chartCtrl?.setChartStyle("candles");
-        });
-        document.getElementById("adv-style-line")?.addEventListener("click", () => {
-            document.getElementById("adv-style-line")?.classList.add("active");
-            document.getElementById("adv-style-candles")?.classList.remove("active");
-            this.chartCtrl?.setChartStyle("line");
+        // Chart styles (Candles / Area / Line)
+        const styleBtns = [
+            { id: "adv-style-candles", style: "candles" as const },
+            { id: "adv-style-area", style: "area" as const },
+            { id: "adv-style-line", style: "line" as const },
+        ];
+        styleBtns.forEach(({ id, style }) => {
+            document.getElementById(id)?.addEventListener("click", () => {
+                styleBtns.forEach((s) =>
+                    document
+                        .getElementById(s.id)
+                        ?.classList.toggle("active", s.id === id),
+                );
+                this.chartCtrl?.setChartStyle(style);
+            });
         });
 
-        // Indicators dropdown
+        // Indicators dropdown (ALL unchecked by default!)
         const indBtn = document.getElementById("adv-indicators-btn");
         const indMenu = document.getElementById("adv-indicators-menu");
+        const indCountEl = document.getElementById("adv-ind-count");
         indBtn?.addEventListener("click", (e) => {
             e.stopPropagation();
             indMenu?.classList.toggle("hidden");
@@ -369,15 +430,27 @@ export class AdvancedTerminalController {
         document.querySelectorAll<HTMLInputElement>(".adv-ind-checkbox").forEach((cb) => {
             cb.addEventListener("change", () => {
                 const key = cb.dataset.ind as keyof IndicatorFlags | undefined;
-                if (key) {
-                    this.chartCtrl?.toggleIndicator(key);
+                if (key && this.chartCtrl) {
+                    this.chartCtrl.toggleIndicator(key);
+                    const count = this.chartCtrl.getActiveIndicatorCount();
+                    if (indCountEl) {
+                        indCountEl.textContent = count > 0 ? String(count) : "";
+                        indCountEl.classList.toggle("d-none", count === 0);
+                    }
                 }
             });
         });
 
-        // Undo / Clear drawings & Reset Zoom & Fullscreen
+        // Undo / Redo / Snapshot / Reset Zoom / Fullscreen
         document.getElementById("adv-undo-draw-btn")?.addEventListener("click", () => {
             this.chartCtrl?.undoDrawing();
+        });
+        document.getElementById("adv-redo-draw-btn")?.addEventListener("click", () => {
+            this.chartCtrl?.redoDrawing();
+        });
+        document.getElementById("adv-snapshot-btn")?.addEventListener("click", () => {
+            this.chartCtrl?.downloadSnapshot();
+            showLog("Exported chart PNG snapshot.", "success");
         });
         document.getElementById("adv-reset-zoom-btn")?.addEventListener("click", () => {
             this.chartCtrl?.fitContent();
@@ -392,7 +465,7 @@ export class AdvancedTerminalController {
             }
         });
 
-        // Bottom chart bar range presets + log/auto
+        // Bottom chart bar range presets + % / log / auto
         document.querySelectorAll<HTMLButtonElement>(".adv-range-btn").forEach((btn) => {
             btn.addEventListener("click", () => {
                 const bars = Number(btn.dataset.bars || "100");
@@ -403,9 +476,17 @@ export class AdvancedTerminalController {
             });
         });
 
-        document.getElementById("adv-scale-log")?.addEventListener("click", (e) => {
-            const isLog = this.chartCtrl?.toggleLogScale() ?? false;
-            (e.currentTarget as HTMLElement).classList.toggle("active", isLog);
+        const pctScaleBtn = document.getElementById("adv-scale-pct");
+        const logScaleBtn = document.getElementById("adv-scale-log");
+        pctScaleBtn?.addEventListener("click", () => {
+            const mode = this.chartCtrl?.setScaleMode("percent") ?? "normal";
+            pctScaleBtn.classList.toggle("active", mode === "percent");
+            logScaleBtn?.classList.toggle("active", mode === "log");
+        });
+        logScaleBtn?.addEventListener("click", () => {
+            const mode = this.chartCtrl?.setScaleMode("log") ?? "normal";
+            logScaleBtn.classList.toggle("active", mode === "log");
+            pctScaleBtn?.classList.toggle("active", mode === "percent");
         });
         document.getElementById("adv-scale-auto")?.addEventListener("click", (e) => {
             const isAuto = this.chartCtrl?.toggleAutoScale() ?? true;
@@ -418,23 +499,43 @@ export class AdvancedTerminalController {
                 const tool = btn.dataset.tool;
                 if (tool === "clear") {
                     this.chartCtrl?.clearDrawings();
-                    showLog("Cleared chart drawings.", "info");
+                    showLog("Cleared chart drawings (Ctrl+Z to undo).", "info");
+                    return;
+                }
+                if (tool === "magnet") {
+                    const enabled = this.chartCtrl?.toggleMagnet() ?? false;
+                    btn.classList.toggle("active", enabled);
+                    showLog(
+                        enabled ? "OHLC Magnet Snap ON" : "OHLC Magnet Snap OFF",
+                        "info",
+                    );
+                    return;
+                }
+                if (tool === "visibility") {
+                    const visible =
+                        this.chartCtrl?.toggleDrawingsVisibility() ?? true;
+                    btn.classList.toggle("active", !visible);
+                    const icon = btn.querySelector(".material-icons-round");
+                    if (icon) {
+                        icon.textContent = visible
+                            ? "visibility"
+                            : "visibility_off";
+                    }
                     return;
                 }
                 if (
                     tool === "crosshair" ||
                     tool === "trendline" ||
+                    tool === "ray" ||
                     tool === "hline" ||
-                    tool === "measure"
+                    tool === "channel" ||
+                    tool === "fib" ||
+                    tool === "rect" ||
+                    tool === "measure" ||
+                    tool === "text"
                 ) {
-                    document
-                        .querySelectorAll(".adv-draw-tool-btn[data-tool]")
-                        .forEach((b) => {
-                            if (b.getAttribute("data-tool") !== "clear") {
-                                b.classList.toggle("active", b === btn);
-                            }
-                        });
-                    this.chartCtrl?.setDrawingTool(tool as DrawingTool);
+                    this.highlightDrawingToolBtn(tool);
+                    this.chartCtrl?.setDrawingTool(tool);
                 }
             });
         });
@@ -636,7 +737,7 @@ export class AdvancedTerminalController {
         }
         if (pairBadgeEl) {
             pairBadgeEl.style.background = this.getTokenColor(market.baseSymbol);
-            pairBadgeEl.textContent = market.baseSymbol.charAt(0);
+            pairBadgeEl.innerHTML = renderTokenLogoHtml(market.baseSymbol);
         }
         if (feeEl) {
             feeEl.textContent = `${(market.fee / 10000).toFixed(2)}%`;
@@ -711,6 +812,7 @@ export class AdvancedTerminalController {
         }
 
         this.chartCtrl?.setMarketData({
+            pairId: feed.pair.id,
             pairLabel: `${feed.pair.baseSymbol} / ${feed.pair.quoteSymbol}`,
             timeframe: this.activeTimeframe,
             precision: feed.pair.pricePrecision,
@@ -862,7 +964,12 @@ export class AdvancedTerminalController {
                 : this.activeMarket.baseSymbol;
 
         const tokenBadge = document.getElementById("adv-order-token-symbol");
-        if (tokenBadge) tokenBadge.textContent = inputSymbol;
+        if (tokenBadge) {
+            tokenBadge.innerHTML = `
+                <span class="adv-pill-logo">${renderTokenLogoHtml(inputSymbol)}</span>
+                <span>${escapeHtml(inputSymbol)}</span>
+            `;
+        }
 
         const availEl = document.getElementById("adv-avail-balance");
         const avail = this.getAvailableInputBalance();
@@ -956,7 +1063,6 @@ export class AdvancedTerminalController {
                 ? this.activeMarket.baseDecimals
                 : this.activeMarket.quoteDecimals;
 
-        // If QMS V3 contracts are deployed, query live QuoterV2 via standard viem!
         if (isQmsContractsConfigured()) {
             const seq = ++this.quoteSeq;
             try {
@@ -1003,11 +1109,10 @@ export class AdvancedTerminalController {
                     return;
                 }
             } catch {
-                // Fall back to reference price estimate
+                // Fall back to reference estimate
             }
         }
 
-        // Reference price estimate prior to contract deployment
         if (this.lastPrice > 0) {
             const feeFactor = 1 - this.activeMarket.fee / 1_000_000;
             const estOut =
@@ -1263,7 +1368,9 @@ export class AdvancedTerminalController {
                 <tr>
                     <td>
                         <div class="adv-bal-token">
-                            <span class="adv-chip-dot" style="background:${t.color}">${t.symbol.charAt(0)}</span>
+                            <span class="adv-chip-dot adv-chip-dot-md" style="background:${t.color}">
+                                ${renderTokenLogoHtml(t.symbol)}
+                            </span>
                             <div>
                                 <div class="adv-bal-sym">${t.symbol}</div>
                                 <div class="adv-bal-name">${t.name}</div>
@@ -1378,6 +1485,7 @@ export class AdvancedTerminalController {
 
     public destroy(): void {
         if (this.blockTimer) clearInterval(this.blockTimer);
+        if (this.clockTimer) clearInterval(this.clockTimer);
         this.chartCtrl?.destroy();
     }
 

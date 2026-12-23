@@ -4081,8 +4081,8 @@ body.advanced-mode .header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.85rem;
-    padding: 0.42rem 0.9rem;
+    gap: 0.65rem;
+    padding: 0.4rem 0.75rem;
     border-bottom: 1px solid rgba(226, 152, 166, 0.11);
     background: rgba(13, 9, 12, 0.95);
     flex-wrap: nowrap;
@@ -4091,7 +4091,7 @@ body.advanced-mode .header {
 .adv-pair-cluster {
     display: flex;
     align-items: center;
-    gap: 1.1rem;
+    gap: 0.85rem;
     flex-shrink: 0;
 }
 
@@ -4191,7 +4191,7 @@ body.advanced-mode .header {
 .adv-market-stats {
     display: flex;
     align-items: center;
-    gap: 1.25rem;
+    gap: 0.85rem;
 }
 
 .adv-stat-box {
@@ -4228,7 +4228,10 @@ body.advanced-mode .header {
 .adv-ticker-chips {
     display: flex;
     align-items: center;
-    gap: 6px;
+    justify-content: flex-end;
+    gap: 5px;
+    min-width: 0;
+    flex: 1 1 auto;
     overflow-x: auto;
     scrollbar-width: none;
 }
@@ -4236,15 +4239,16 @@ body.advanced-mode .header {
 .adv-ticker-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 0.34rem 0.65rem;
+    gap: 5px;
+    padding: 0.3rem 0.56rem;
     border-radius: 8px;
     border: 1px solid rgba(226, 152, 166, 0.1);
     background: rgba(18, 12, 16, 0.85);
     color: var(--text-bright);
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     cursor: pointer;
     white-space: nowrap;
+    flex-shrink: 0;
     transition: all 0.15s ease;
 }
 
@@ -5364,5 +5368,788 @@ body.advanced-mode .header {
     .mode-pill-btn {
         padding: 0.36rem 0.6rem;
         font-size: 0.72rem;
+    }
+}
+
+
+/* ============================================================================
+   Pro Chart Upgrades, Token Logos, RainbowKit-Style Wallet Kit & Responsiveness
+   ============================================================================ */
+
+/* Crisp SVG/PNG Token Logos in Advanced Terminal */
+.adv-chip-dot {
+    overflow: hidden;
+    padding: 0;
+}
+
+.adv-chip-dot-md {
+    width: 24px;
+    height: 24px;
+}
+
+.adv-chip-dot img,
+.adv-pill-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    border-radius: 50%;
+}
+
+.adv-token-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.adv-pill-logo {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+/* Pro Chart Toolbar Badges & Disabled States */
+.adv-ind-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--crimson);
+    color: #ffffff;
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    font-weight: 700;
+}
+
+.adv-icon-tool:disabled {
+    opacity: 0.34;
+    cursor: not-allowed;
+}
+
+.adv-chart-footer-right {
+    gap: 8px;
+}
+
+.adv-chart-clock {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    padding-right: 6px;
+    border-right: 1px solid rgba(226, 152, 166, 0.12);
+}
+
+/* Floating Drawing Selection Toolbar */
+.adv-selection-bar {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 14;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.3rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(18, 12, 16, 0.96);
+    border: 1px solid rgba(212, 38, 74, 0.45);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
+}
+
+.adv-sel-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: var(--brand-gold);
+    padding: 0 4px;
+}
+
+.adv-sel-swatches {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.adv-sel-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    padding: 0;
+}
+
+.adv-sel-swatch.active {
+    border-color: #ffffff;
+    transform: scale(1.15);
+}
+
+.adv-sel-del {
+    border: none;
+    background: rgba(225, 29, 72, 0.2);
+    color: #fb7185;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.adv-sel-del .material-icons-round {
+    font-size: 14px;
+}
+
+.adv-sel-del:hover {
+    background: #e11d48;
+    color: #ffffff;
+}
+
+/* Inline Chart Text Note Editor */
+.adv-inline-note-box {
+    position: absolute;
+    z-index: 18;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 8px;
+    background: #140d11;
+    border: 1px solid rgba(212, 38, 74, 0.55);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.8);
+}
+
+.adv-inline-note-input {
+    width: 158px;
+    border: none;
+    background: transparent;
+    color: var(--text-bright);
+    font-size: 0.78rem;
+    padding: 4px 6px;
+    outline: none;
+}
+
+.adv-inline-note-ok {
+    border: none;
+    border-radius: 6px;
+    background: var(--crimson);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 4px 9px;
+    cursor: pointer;
+}
+
+/* Scrollable Compact Left Drawing Rail */
+.adv-draw-rail {
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+/* ============================================================================
+   RainbowKit-Style QMS Wallet Connect Kit (Matches x1-escrow Rift Theme)
+   ============================================================================ */
+
+.wk-modal-card {
+    position: relative;
+    width: 100%;
+    max-width: 710px;
+    border-radius: 22px;
+    overflow: hidden;
+    background: #120c10 !important;
+    border: 1px solid rgba(196, 48, 78, 0.38);
+    box-shadow:
+        0 28px 70px rgba(0, 0, 0, 0.88),
+        0 0 42px -12px rgba(159, 18, 57, 0.42);
+    padding: 0;
+}
+
+.wk-grid {
+    display: grid;
+    grid-template-columns: 296px minmax(0, 1fr);
+    min-height: 455px;
+}
+
+.wk-left-col {
+    border-right: 1px solid rgba(226, 152, 166, 0.12);
+    background: #0e090c;
+    display: flex;
+    flex-direction: column;
+    padding: 1.15rem 0.9rem;
+}
+
+.wk-left-head h3 {
+    margin: 0 0 0.85rem;
+    padding: 0 0.4rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #faf6f6;
+}
+
+.wk-wallet-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    overflow-y: auto;
+    max-height: 460px;
+}
+
+.wk-group-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #9c8f94;
+    padding: 0.55rem 0.45rem 0.25rem;
+}
+
+.wk-group-sep {
+    height: 1px;
+    background: rgba(226, 152, 166, 0.1);
+    margin: 0.45rem 0.25rem;
+}
+
+.wk-wallet-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0.55rem 0.6rem;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #faf6f6;
+    font-family: var(--font-family);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+}
+
+.wk-wallet-row:hover,
+.wk-wallet-row.active {
+    background: rgba(185, 28, 60, 0.14);
+    border-color: rgba(196, 48, 78, 0.36);
+}
+
+.wk-wallet-icon-img,
+.wk-wallet-icon-svg {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wk-wallet-icon-svg svg {
+    width: 28px;
+    height: 28px;
+}
+
+.wk-dev-icon-box {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(230, 211, 193, 0.1);
+    border: 1px solid rgba(230, 211, 193, 0.2);
+    color: var(--brand-gold);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.wk-dev-icon-box .material-icons-round {
+    font-size: 16px;
+}
+
+.wk-wallet-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wk-installed-pill {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    padding: 2px 6px;
+    border-radius: 999px;
+}
+
+.wk-dev-tag {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    color: var(--brand-gold);
+    background: rgba(230, 211, 193, 0.1);
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+
+.wk-arrow-icon {
+    font-size: 18px;
+    color: var(--text-muted);
+}
+
+.wk-right-col {
+    padding: 1.5rem 1.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wk-close-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 8;
+}
+
+.wk-right-pane {
+    width: 100%;
+}
+
+.wk-info-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+}
+
+.wk-info-pane h4 {
+    margin: 0;
+    text-align: center;
+    font-size: 1.08rem;
+    color: #faf6f6;
+}
+
+.wk-info-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.wk-info-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(185, 28, 60, 0.16);
+    border: 1px solid rgba(212, 38, 74, 0.35);
+    color: var(--brand-gold);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.wk-info-item strong {
+    display: block;
+    font-size: 0.88rem;
+    color: #faf6f6;
+    margin-bottom: 3px;
+}
+
+.wk-info-item p {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: #9c8f94;
+}
+
+.wk-info-footer {
+    display: flex;
+    justify-content: center;
+    padding-top: 0.4rem;
+}
+
+.wk-chain-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(226, 152, 166, 0.16);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--brand-gold);
+}
+
+.wk-chain-logo {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+}
+
+.wk-state-pane,
+.wk-pk-pane {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.85rem;
+}
+
+.wk-pk-pane {
+    align-items: stretch;
+    text-align: left;
+}
+
+.wk-state-pane h4,
+.wk-pk-pane h4 {
+    margin: 0;
+    font-size: 1rem;
+    color: #faf6f6;
+}
+
+.wk-state-pane p,
+.wk-pk-pane p {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: #9c8f94;
+}
+
+.wk-connecting-ring {
+    width: 68px;
+    height: 68px;
+    border-radius: 18px;
+    border: 2px solid var(--crimson-bright);
+    background: rgba(185, 28, 60, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: pulseRing 1.5s infinite ease-in-out;
+}
+
+@keyframes pulseRing {
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(212, 38, 74, 0.45);
+    }
+    50% {
+        box-shadow: 0 0 0 12px rgba(212, 38, 74, 0);
+    }
+}
+
+.wk-state-icon,
+.wk-state-svg svg {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+}
+
+.wk-error-circle {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: rgba(251, 113, 133, 0.14);
+    border: 1px solid rgba(251, 113, 133, 0.4);
+    color: #fb7185;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wk-error-circle .material-icons-round {
+    font-size: 28px;
+}
+
+.wk-state-actions,
+.wk-pk-actions {
+    display: flex;
+    gap: 0.65rem;
+    width: 100%;
+    justify-content: center;
+    margin-top: 0.25rem;
+}
+
+.wk-state-actions a {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wk-pk-actions button {
+    flex: 1;
+}
+
+/* Connected Account Modal */
+.wk-account-card {
+    position: relative;
+    width: 100%;
+    max-width: 380px;
+    border-radius: 22px;
+    padding: 1.75rem 1.4rem 1.4rem;
+    background: #120c10 !important;
+    border: 1px solid rgba(196, 48, 78, 0.38);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.wk-acc-avatar {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    overflow: hidden;
+    margin-bottom: 0.75rem;
+    box-shadow: 0 0 24px rgba(185, 28, 60, 0.42);
+}
+
+.wk-acc-avatar img {
+    width: 100%;
+    height: 100%;
+}
+
+.wk-account-card h3 {
+    margin: 0 0 0.25rem;
+    font-size: 1.08rem;
+}
+
+.wk-acc-balance {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--brand-gold);
+    margin-bottom: 0.25rem;
+}
+
+.wk-acc-provider {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-bottom: 1.1rem;
+}
+
+.wk-acc-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+    width: 100%;
+}
+
+.wk-acc-actions a {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+/* ============================================================================
+   Comprehensive Multi-Device Responsiveness Audit (Desktop / Laptop / Tablet / Mobile)
+   ============================================================================ */
+
+html,
+body {
+    max-width: 100vw;
+    overflow-x: clip;
+}
+
+@media (max-width: 1320px) {
+    .adv-main-grid {
+        grid-template-columns: minmax(0, 1fr) 236px 286px;
+    }
+    .adv-topbar {
+        flex-wrap: wrap;
+        gap: 0.55rem;
+    }
+    .adv-ticker-chips {
+        width: 100%;
+        padding-bottom: 2px;
+    }
+}
+
+@media (max-width: 1040px) {
+    .header {
+        padding: 0.65rem 0.9rem;
+        gap: 0.5rem;
+    }
+    .header-right {
+        gap: 0.45rem;
+    }
+    .adv-main-grid {
+        grid-template-columns: minmax(0, 1fr) 295px;
+    }
+    .adv-mid-col {
+        grid-column: 1 / -1;
+        border-right: none;
+        border-top: 1px solid rgba(226, 152, 166, 0.11);
+    }
+    .adv-orderbook-wrap {
+        min-height: 230px;
+    }
+}
+
+@media (max-width: 820px) {
+    .adv-main-grid {
+        grid-template-columns: 1fr;
+        min-height: auto;
+    }
+    .adv-chart-col {
+        border-right: none;
+        border-bottom: 1px solid rgba(226, 152, 166, 0.11);
+    }
+    .adv-chart-canvas-wrap,
+    .adv-chart-workspace,
+    .adv-canvas-stage,
+    .adv-tv-chart {
+        min-height: 330px;
+    }
+    .adv-order-col {
+        border-top: 1px solid rgba(226, 152, 166, 0.11);
+    }
+    .adv-pair-cluster {
+        width: 100%;
+        justify-content: space-between;
+        gap: 0.65rem;
+    }
+    .adv-market-stats {
+        gap: 0.85rem;
+        flex-wrap: wrap;
+    }
+    .qms-faucet-meta {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 680px) {
+    /* Wallet Kit modal stacks cleanly on mobile without nested scrollbars */
+    .wk-modal-card {
+        max-width: calc(100vw - 24px);
+        max-height: 88vh;
+        overflow-y: auto;
+    }
+    .wk-grid {
+        grid-template-columns: 1fr;
+        min-height: auto;
+    }
+    .wk-left-col {
+        border-right: none;
+        border-bottom: 1px solid rgba(226, 152, 166, 0.12);
+        padding: 0.9rem 0.75rem;
+    }
+    .wk-wallet-list {
+        max-height: none;
+        overflow-y: visible;
+    }
+    .wk-right-col {
+        padding: 1.1rem 0.95rem;
+    }
+    .header,
+    body.advanced-mode .header {
+        padding: 0.45rem 0.55rem !important;
+        gap: 0.35rem !important;
+        width: 100%;
+        max-width: 100vw;
+    }
+    .header-left {
+        gap: 0.25rem !important;
+        min-width: 0;
+        flex-shrink: 0;
+    }
+    .mobile-menu-btn {
+        width: 34px !important;
+        height: 34px !important;
+        padding: 0 !important;
+        flex-shrink: 0;
+    }
+    .header-right {
+        gap: 0.3rem !important;
+        min-width: 0;
+        flex: 1;
+        justify-content: flex-end;
+    }
+    .mode-switch-pill {
+        padding: 2px;
+        flex-shrink: 0;
+    }
+    .mode-pill-btn {
+        padding: 0.28rem 0.46rem;
+        font-size: 0.68rem;
+    }
+    .mode-pill-btn .material-icons-round {
+        display: none;
+    }
+    .network-btn {
+        padding: 0.34rem 0.4rem !important;
+        gap: 3px !important;
+        min-width: 0 !important;
+    }
+    .network-btn #header-rpc-dot,
+    .network-btn .chevron-sm {
+        display: none !important;
+    }
+    .connect-btn {
+        padding: 0.36rem 0.58rem !important;
+        font-size: 0.72rem !important;
+        white-space: nowrap;
+        min-width: 0 !important;
+        max-width: 112px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .adv-pane-right-tag {
+        display: none;
+    }
+    .adv-draw-rail {
+        width: 34px;
+    }
+    .adv-draw-tool-btn {
+        width: 26px;
+        height: 26px;
+    }
+    .adv-draw-tool-btn .material-icons-round {
+        font-size: 15px;
+    }
+    .adv-chart-toolbar {
+        padding: 0.3rem 0.45rem;
+        gap: 3px;
+    }
+    .adv-tf-btn {
+        padding: 0.2rem 0.35rem;
+        font-size: 0.7rem;
+    }
+    .adv-legend-ohlc {
+        font-size: 0.64rem;
+        gap: 5px;
+    }
+    .adv-ticker-chips {
+        justify-content: flex-start;
+    }
+    .adv-bottom-body {
+        padding: 0.5rem 0.6rem 0.85rem;
+    }
+    .adv-table {
+        min-width: 460px;
+    }
+    .adv-statusbar {
+        padding: 0.45rem 0.65rem;
+        font-size: 0.68rem;
+    }
+    .custom-pair-row {
+        grid-template-columns: 1fr;
+    }
+    .swap-container {
+        width: calc(100% - 1rem);
+        max-width: 100%;
+        margin-left: auto;
+        margin-right: auto;
     }
 }

@@ -178,7 +178,6 @@
                 <div class="network-selector">
                     <button id="network-btn" class="network-btn glass-btn" aria-expanded="false">
                         <span id="header-rpc-dot" class="network-status-dot"></span>
-                        <span id="header-network-badge" class="network-badge-dot seismic">S</span>
                         <img
                             id="header-network-logo"
                             src="/brand/seismic-logo.png"
@@ -200,7 +199,12 @@
                             class="dropdown-item network-option active"
                             data-chain-option="seismic"
                         >
-                            <span class="network-badge-dot seismic">S</span>
+                            <img
+                                src="/brand/seismic-logo.png"
+                                alt="Seismic"
+                                class="network-logo"
+                                onerror="this.style.display = 'none'"
+                            />
                             <div class="network-option-meta">
                                 <span>Seismic Testnet</span>
                                 <span class="rpc-status-subtext">Chain 5124 · Private TEE V3</span>
@@ -214,7 +218,11 @@
                             class="dropdown-item network-option"
                             data-chain-option="qms"
                         >
-                            <span class="network-badge-dot qms">Q</span>
+                            <img
+                                src="/token-logo/qms.svg"
+                                alt="QMS Network"
+                                class="network-logo"
+                            />
                             <div class="network-option-meta">
                                 <span>QMS Testnet 2</span>
                                 <span class="rpc-status-subtext">Chain 19480 · V3 + Advanced</span>
@@ -613,9 +621,9 @@
                             >
                                 <span
                                     id="adv-active-pair-icon"
-                                    class="adv-chip-dot"
+                                    class="adv-chip-dot adv-chip-dot-md"
                                     style="background: linear-gradient(135deg, #c21e40 0%, #7f1027 100%)"
-                                    >Q</span
+                                    ><img src="/token-logo/qms.svg" alt="QMS" class="token-logo-img" /></span
                                 >
                                 <span id="adv-active-pair-label">QMS / USDC</span>
                                 <span class="material-icons-round" style="font-size: 18px"
@@ -700,6 +708,14 @@
                                     </button>
                                     <button
                                         type="button"
+                                        id="adv-style-area"
+                                        class="adv-icon-tool"
+                                        title="Area Chart"
+                                    >
+                                        <span class="material-icons-round">area_chart</span>
+                                    </button>
+                                    <button
+                                        type="button"
                                         id="adv-style-line"
                                         class="adv-icon-tool"
                                         title="Line Chart"
@@ -718,6 +734,7 @@
                                     >
                                         <span class="adv-fx-badge">fx</span>
                                         <span>Indicators</span>
+                                        <span id="adv-ind-count" class="adv-ind-count d-none"></span>
                                     </button>
                                     <div
                                         id="adv-indicators-menu"
@@ -725,12 +742,12 @@
                                     >
                                         <div class="adv-ind-menu-title">Technical Overlays</div>
                                         <label class="adv-ind-option">
-                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="ema9" checked />
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="ema9" />
                                             <span class="adv-ind-swatch" style="background:#f59e0b"></span>
                                             <span>EMA 9</span>
                                         </label>
                                         <label class="adv-ind-option">
-                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="ema21" checked />
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="ema21" />
                                             <span class="adv-ind-swatch" style="background:#38bdf8"></span>
                                             <span>EMA 21</span>
                                         </label>
@@ -740,12 +757,22 @@
                                             <span>SMA 50</span>
                                         </label>
                                         <label class="adv-ind-option">
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="ema200" />
+                                            <span class="adv-ind-swatch" style="background:#f472b6"></span>
+                                            <span>EMA 200</span>
+                                        </label>
+                                        <label class="adv-ind-option">
                                             <input type="checkbox" class="adv-ind-checkbox" data-ind="bb" />
                                             <span class="adv-ind-swatch" style="background:#e6d3c1"></span>
                                             <span>Bollinger Bands (20, 2)</span>
                                         </label>
                                         <label class="adv-ind-option">
-                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="volume" checked />
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="vwap" />
+                                            <span class="adv-ind-swatch" style="background:#2dd4bf"></span>
+                                            <span>VWAP</span>
+                                        </label>
+                                        <label class="adv-ind-option">
+                                            <input type="checkbox" class="adv-ind-checkbox" data-ind="volume" />
                                             <span class="adv-ind-swatch" style="background:#10b981"></span>
                                             <span>Volume Histogram</span>
                                         </label>
@@ -757,9 +784,27 @@
                                         type="button"
                                         id="adv-undo-draw-btn"
                                         class="adv-icon-tool"
-                                        title="Undo Drawing"
+                                        title="Undo (Ctrl+Z)"
+                                        disabled
                                     >
                                         <span class="material-icons-round">undo</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="adv-redo-draw-btn"
+                                        class="adv-icon-tool"
+                                        title="Redo (Ctrl+Y)"
+                                        disabled
+                                    >
+                                        <span class="material-icons-round">redo</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="adv-snapshot-btn"
+                                        class="adv-icon-tool"
+                                        title="Save Chart PNG Snapshot"
+                                    >
+                                        <span class="material-icons-round">photo_camera</span>
                                     </button>
                                     <button
                                         type="button"
@@ -787,7 +832,7 @@
                                         type="button"
                                         class="adv-draw-tool-btn active"
                                         data-tool="crosshair"
-                                        title="Crosshair"
+                                        title="Crosshair / Select &amp; Drag (V)"
                                     >
                                         <span class="material-icons-round">gps_fixed</span>
                                     </button>
@@ -795,27 +840,83 @@
                                         type="button"
                                         class="adv-draw-tool-btn"
                                         data-tool="trendline"
-                                        title="Trendline (Click 2 points)"
+                                        title="Trendline (T)"
                                     >
                                         <span class="material-icons-round">timeline</span>
                                     </button>
                                     <button
                                         type="button"
                                         class="adv-draw-tool-btn"
+                                        data-tool="ray"
+                                        title="Extended Ray (R)"
+                                    >
+                                        <span class="material-icons-round">trending_up</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
                                         data-tool="hline"
-                                        title="Horizontal Support / Resistance Line"
+                                        title="Horizontal Support / Resistance (H)"
                                     >
                                         <span class="material-icons-round">horizontal_rule</span>
                                     </button>
                                     <button
                                         type="button"
                                         class="adv-draw-tool-btn"
+                                        data-tool="channel"
+                                        title="Parallel Channel — 3 clicks (C)"
+                                    >
+                                        <span class="material-icons-round">view_stream</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
+                                        data-tool="fib"
+                                        title="Fibonacci Retracement (F)"
+                                    >
+                                        <span class="material-icons-round">stacked_line_chart</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
+                                        data-tool="rect"
+                                        title="Supply / Demand Box (B)"
+                                    >
+                                        <span class="material-icons-round">crop_square</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
                                         data-tool="measure"
-                                        title="Price Range Measure (Click 2 points)"
+                                        title="Price &amp; Bars Measure (M)"
                                     >
                                         <span class="material-icons-round">straighten</span>
                                     </button>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
+                                        data-tool="text"
+                                        title="Text Annotation (A)"
+                                    >
+                                        <span class="material-icons-round">title</span>
+                                    </button>
                                     <div class="adv-draw-rail-spacer"></div>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
+                                        data-tool="magnet"
+                                        title="OHLC Magnet Snap"
+                                    >
+                                        <span class="material-icons-round">my_location</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="adv-draw-tool-btn"
+                                        data-tool="visibility"
+                                        title="Show / Hide Drawings"
+                                    >
+                                        <span class="material-icons-round">visibility</span>
+                                    </button>
                                     <button
                                         type="button"
                                         class="adv-draw-tool-btn"
@@ -828,6 +929,7 @@
 
                                 <div class="adv-canvas-stage">
                                     <div id="adv-chart-legend" class="adv-chart-legend"></div>
+                                    <div id="adv-selection-bar" class="adv-selection-bar d-none"></div>
                                     <div id="adv-tv-chart" class="adv-tv-chart"></div>
                                     <svg id="adv-draw-overlay" class="adv-draw-overlay"></svg>
 
@@ -860,9 +962,11 @@
                                     <button type="button" class="adv-range-btn active" data-bars="90">5d</button>
                                     <button type="button" class="adv-range-btn" data-bars="36">1d</button>
                                 </div>
-                                <div class="adv-toolbar-group">
-                                    <button type="button" id="adv-scale-log" class="adv-scale-btn">log</button>
-                                    <button type="button" id="adv-scale-auto" class="adv-scale-btn active">auto</button>
+                                <div class="adv-toolbar-group adv-chart-footer-right">
+                                    <span id="adv-chart-clock" class="adv-chart-clock mono-num hide-on-mobile">00:00:00 (UTC)</span>
+                                    <button type="button" id="adv-scale-pct" class="adv-scale-btn" title="Percentage Scale">%</button>
+                                    <button type="button" id="adv-scale-log" class="adv-scale-btn" title="Logarithmic Scale">log</button>
+                                    <button type="button" id="adv-scale-auto" class="adv-scale-btn active" title="Auto Fit Price Scale">auto</button>
                                 </div>
                             </div>
                         </div>
@@ -2587,6 +2691,75 @@
                             </button>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- QMS RainbowKit-Style Wallet Connect Kit Modal (@wagmi/core + EIP-6963) -->
+            <div id="qms-walletkit-modal" class="modal hidden">
+                <div class="wk-modal-card glass-panel">
+                    <div class="wk-grid">
+                        <div class="wk-left-col">
+                            <div class="wk-left-head">
+                                <h3>Connect a Wallet</h3>
+                            </div>
+                            <div id="wk-wallet-list" class="wk-wallet-list"></div>
+                        </div>
+                        <div class="wk-right-col">
+                            <button
+                                type="button"
+                                class="close-btn wk-close-btn"
+                                id="close-walletkit-modal"
+                                aria-label="Close Wallet Kit"
+                            >
+                                <span class="material-icons-round">close</span>
+                            </button>
+                            <div id="wk-right-pane" class="wk-right-pane"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- QMS Account Profile Modal (RainbowKit-Style Connected View) -->
+            <div id="qms-account-modal" class="modal hidden">
+                <div class="wk-account-card glass-panel">
+                    <button
+                        type="button"
+                        class="close-btn wk-close-btn"
+                        id="close-qms-account-modal"
+                        aria-label="Close Account"
+                    >
+                        <span class="material-icons-round">close</span>
+                    </button>
+                    <div class="wk-acc-avatar">
+                        <img src="/token-logo/qms.svg" alt="QMS Account" />
+                    </div>
+                    <h3 id="wk-acc-address" class="mono-num">0x...</h3>
+                    <div id="wk-acc-balance" class="wk-acc-balance mono-num">0 QMS</div>
+                    <div id="wk-acc-provider" class="wk-acc-provider">EIP-6963 · QMS Testnet 2</div>
+                    <div class="wk-acc-actions">
+                        <button type="button" id="wk-copy-addr-btn" class="secondary-btn glass-btn">
+                            <span class="material-icons-round" style="font-size:16px">content_copy</span>
+                            Copy Address
+                        </button>
+                        <a
+                            id="wk-explorer-link"
+                            href="https://testnet.qmsscan.io"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="secondary-btn glass-btn"
+                        >
+                            <span class="material-icons-round" style="font-size:16px">open_in_new</span>
+                            Explorer
+                        </a>
+                    </div>
+                    <button type="button" id="wk-switch-qms-btn" class="secondary-btn glass-btn w-full mt-05rem">
+                        <span class="material-icons-round" style="font-size:16px">swap_horiz</span>
+                        Switch to QMS Testnet 2 (19480)
+                    </button>
+                    <button type="button" id="wk-disconnect-btn" class="secondary-btn glass-btn disconnect w-full mt-05rem">
+                        <span class="material-icons-round" style="font-size:16px">logout</span>
+                        Disconnect
+                    </button>
                 </div>
             </div>
 

@@ -104,3 +104,22 @@ export const calculateBollingerBands = (
 
     return { upper, middle, lower };
 };
+
+export const calculateVWAP = (candles: OhlcvCandle[]): LinePoint[] => {
+    if (candles.length === 0) return [];
+    const out: LinePoint[] = [];
+    let cumPv = 0;
+    let cumVol = 0;
+
+    for (const c of candles) {
+        const typicalPrice = (c.high + c.low + c.close) / 3;
+        const vol = Math.max(c.volume, 0.0001);
+        cumPv += typicalPrice * vol;
+        cumVol += vol;
+        out.push({
+            time: c.time,
+            value: cumPv / cumVol,
+        });
+    }
+    return out;
+};

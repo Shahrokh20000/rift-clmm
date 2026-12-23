@@ -65,7 +65,9 @@ import {
     type ChainKey,
 } from "./config/networks.ts";
 import { isPlaceholderAddress } from "./config/qmsContracts.ts";
+import { renderTokenLogoHtml } from "./config/tokenLogos.ts";
 import { AdvancedTerminalController } from "./ui/advancedTerminal.ts";
+import { QmsWalletKit } from "./ui/walletKit.ts";
 
 // ==========================================
 // --- Helpers for Native & Core Tokens ---
@@ -596,34 +598,16 @@ const escapeHtml = (str: string): string => {
         .replace(/'/g, "&#39;");
 };
 
-const getTokenLogoFilename = (symbol: string, address = ""): string => {
-    const cleanSym = (symbol || "").trim().toLowerCase();
-    const cleanAddr = (address || "").trim().toLowerCase();
-    if (
-        cleanSym === "size" ||
-        cleanSym === "wsize" ||
-        cleanAddr === NATIVE_TOKEN.toLowerCase() ||
-        cleanAddr === WSIZE.toLowerCase()
-    ) {
-        return "size";
-    }
-    if (cleanSym === "rft" || cleanAddr === RFT_CA.toLowerCase()) {
-        return "rift";
-    }
-    return cleanSym;
-};
-
 const buildTokenIconInnerHtml = (symbol: string, address = ""): string => {
     const rawSym = (symbol || "?").trim();
-    const safeSym = escapeHtml(rawSym);
-    const char = escapeHtml(rawSym.charAt(0).toUpperCase());
-    const fileKey = getTokenLogoFilename(rawSym, address);
-    const knownLogos = new Set(["gmic", "rift", "size", "susdc"]);
-
-    if (knownLogos.has(fileKey)) {
-        return `<img src="/token-logo/${fileKey}.png" alt="${safeSym}" class="token-logo-img" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';" /><span class="token-fallback-char" style="display:none;">${char}</span>`;
+    const cleanAddr = (address || "").trim().toLowerCase();
+    if (cleanAddr === RFT_CA.toLowerCase()) {
+        return renderTokenLogoHtml("rft");
     }
-    return `<span class="token-fallback-char">${char}</span>`;
+    if (cleanAddr === WSIZE.toLowerCase()) {
+        return renderTokenLogoHtml("size");
+    }
+    return renderTokenLogoHtml(rawSym);
 };
 
 const setTokenIconElement = (
@@ -1300,6 +1284,49 @@ document.addEventListener("DOMContentLoaded", async () => {
         "private-chain-modal",
     ) as HTMLDivElement | null;
 
+    const openWalletConnectFlow = () => {
+        if (getActiveChainKey() === "qms") {
+            walletKit.openConnectModal();
+        } else {
+            openModal(connectModal);
+        }
+    };
+
+    const walletKit = new QmsWalletKit({
+        onQmsInjectedConnected: (address, walletClient, _walletName) => {
+            if (getActiveChainKey() !== "qms") return;
+            isConnected = true;
+            walletConnectionType = "injected";
+            currentPk = "";
+            currentAddress = address;
+            account = null;
+            signClient = walletClient;
+            headerConnectBtn.textContent = shortenAddress(currentAddress);
+            displayAddress.textContent = shortenAddress(currentAddress);
+            const walletExplorerLink = document.getElementById(
+                "wallet-explorer-link",
+            ) as HTMLAnchorElement | null;
+            if (walletExplorerLink) {
+                walletExplorerLink.href = `${getActiveNetwork().explorerUrl.replace(/\/+$/, "")}/address/${currentAddress}`;
+            }
+            mainActionBtn.textContent = "Swap";
+            advancedTerminal.onWalletChanged();
+            updateBalances();
+        },
+        onQmsPkConnectRequested: async (pk) => {
+            await connectWallet(pk);
+        },
+        onDisconnected: () => {
+            disconnectBtn.click();
+        },
+        getCurrentState: () => ({
+            isConnected,
+            address: currentAddress,
+            connectionType: walletConnectionType,
+        }),
+    });
+    walletKit.initDom();
+
     const advancedTerminal = new AdvancedTerminalController({
         getWalletState: () => ({
             isConnected,
@@ -1307,7 +1334,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             walletClient: signClient,
             publicClient,
         }),
-        openConnectModal: () => openModal(connectModal),
+        openConnectModal: () => openWalletConnectFlow(),
         openSettingsModal: () => {
             if (settingFeeRow) settingFeeRow.classList.remove("d-none");
             openModal(settingsModal);
@@ -1376,18 +1403,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         // Header network button
         const nameEl = document.getElementById("header-network-name");
-        const badgeEl = document.getElementById("header-network-badge");
         const logoEl = document.getElementById(
             "header-network-logo",
         ) as HTMLImageElement | null;
         if (nameEl) nameEl.textContent = net.name;
-        if (badgeEl) {
-            badgeEl.textContent = isQms ? "Q" : "S";
-            badgeEl.className = `network-badge-dot ${net.key}`;
-            badgeEl.style.display = isQms ? "inline-flex" : "none";
-        }
         if (logoEl) {
-            logoEl.style.display = isQms ? "none" : "";
+            logoEl.src = isQms ? "/token-logo/qms.svg" : "/brand/seismic-logo.png";
+            logoEl.alt = net.name;
+            logoEl.style.display = "";
         }
 
         // Network dropdown active indicators
@@ -1627,7 +1650,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         e.stopPropagation();
 
         if (!isConnected) {
-            openModal(connectModal);
+            openWalletConnectFlow();
             return;
         }
 
@@ -1949,8 +1972,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     headerConnectBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (!isConnected) openModal(connectModal);
-        else walletDropdown.classList.toggle("hidden");
+        if (!isConnected) {
+            openWalletConnectFlow();
+        } else if (getActiveChainKey() === "qms") {
+            walletKit.openAccountModal();
+        } else {
+            walletDropdown.classList.toggle("hidden");
+        }
     });
 
     document.addEventListener("click", (e) => {
@@ -2911,6 +2939,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
             closeModal(connectModal);
+            walletKit.closeConnectModal();
+            walletKit.closeAccountModal();
+            if (privateChainModal) closeModal(privateChainModal);
+            document.getElementById("custom-pair-modal")?.classList.add("hidden");
             closeModal(settingsModal);
             closeModal(tokenModal);
             closeModal(successModal);
@@ -3591,7 +3623,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // ==========================================
     poolActionBtn.addEventListener("click", async () => {
         if (!isConnected) {
-            openModal(connectModal);
+            openWalletConnectFlow();
             return;
         }
 

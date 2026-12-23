@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="wqmsBg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#281119"/>
+      <stop offset="100%" stop-color="#0E070A"/>
+    </linearGradient>
+    <linearGradient id="wqmsRing" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6D3C1"/>
+      <stop offset="50%" stop-color="#D4264A"/>
+      <stop offset="100%" stop-color="#E6D3C1"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="url(#wqmsBg)" stroke="url(#wqmsRing)" stroke-width="3"/>
+  <circle cx="32" cy="32" r="23.5" stroke="#E6D3C1" stroke-opacity="0.35" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <circle cx="32" cy="30" r="12.5" stroke="#FAF6F6" stroke-width="3.6" fill="none"/>
+  <path d="M32 23L37.5 30L32 37L26.5 30L32 23Z" fill="#D4264A"/>
+  <path d="M38.5 36.5L46 44" stroke="#E6D3C1" stroke-width="3.8" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <circle cx="32" cy="32" r="31" fill="#2775CA"/>
+  <path d="M25.6 15.2C18.3 17.8 13.1 24.4 13.1 32C13.1 39.6 18.3 46.2 25.6 48.8" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M38.4 15.2C45.7 17.8 50.9 24.4 50.9 32C50.9 39.6 45.7 46.2 38.4 48.8" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M32 18.5V45.5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <path d="M38.2 25.3C37.5 22.8 35.1 21.5 31.8 21.5C27.8 21.5 25.2 23.6 25.2 26.6C25.2 29.7 27.6 31 31.8 31.8C36.4 32.7 39 34.1 39 37.6C39 40.9 36.1 43 31.7 43C27.7 43 25.1 41.3 24.3 38.6" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
+</svg>

@@ -14,7 +14,9 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
+    "@wagmi/core": "^2.16.7",
     "lightweight-charts": "^5.4.0",
+    "mipd": "^0.0.7",
     "seismic-viem": "^3.0.1",
     "viem": "^2.56.3"
   }
