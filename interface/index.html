@@ -588,7 +588,7 @@
                         </div>
                         <div class="quote-row">
                             <span class="quote-label">
-                                Min. Received
+                                <span id="quote-slippage-label">Min. Received</span>
                                 <button type="button" id="quote-slippage-trigger" class="inline-slippage-pill mono-num">(0.3% slip.)</button>
                             </span>
                             <span id="quote-min-received" class="quote-val mono-num">--</span>
@@ -1308,6 +1308,48 @@
                                 <span class="material-icons-round" style="font-size: 18px">add_circle_outline</span>
                                 Add QMS Testnet to Wallet
                             </button>
+                        </div>
+                    </div>
+                    <div class="qms-mint-section">
+                        <h3 class="qms-mint-heading">Mint QMS Testnet ERC-20 Tokens</h3>
+                        <p class="faucet-subtitle">Mint verified test assets directly to your connected QMS wallet for instant swaps &amp; LP testing.</p>
+                        <div class="faucet-grid qms-faucet-tokens-grid">
+                            <div class="faucet-card glass-panel">
+                                <div class="faucet-card-top">
+                                    <div class="token-icon m-0" style="overflow:hidden;padding:0"><img src="/token-logo/usdc.svg" alt="USDC" class="token-logo-img" /></div>
+                                    <span class="faucet-Allocation-tag">1,000 USDC</span>
+                                </div>
+                                <h3>USDC</h3>
+                                <p class="token-full-name">USD Coin (QMS Testnet)</p>
+                                <button type="button" class="main-btn glass-btn qms-mint-btn" data-qms-mint="USDC" data-qms-amount="1000">Mint 1,000 USDC</button>
+                            </div>
+                            <div class="faucet-card glass-panel">
+                                <div class="faucet-card-top">
+                                    <div class="token-icon m-0" style="overflow:hidden;padding:0"><img src="/token-logo/usdt.svg" alt="USDT" class="token-logo-img" /></div>
+                                    <span class="faucet-Allocation-tag">1,000 USDT</span>
+                                </div>
+                                <h3>USDT</h3>
+                                <p class="token-full-name">Tether USD (QMS Testnet)</p>
+                                <button type="button" class="main-btn glass-btn qms-mint-btn" data-qms-mint="USDT" data-qms-amount="1000">Mint 1,000 USDT</button>
+                            </div>
+                            <div class="faucet-card glass-panel">
+                                <div class="faucet-card-top">
+                                    <div class="token-icon m-0" style="overflow:hidden;padding:0"><img src="/token-logo/weth.svg" alt="WETH" class="token-logo-img" /></div>
+                                    <span class="faucet-Allocation-tag">1 WETH</span>
+                                </div>
+                                <h3>WETH</h3>
+                                <p class="token-full-name">Wrapped Ether (QMS Testnet)</p>
+                                <button type="button" class="main-btn glass-btn qms-mint-btn" data-qms-mint="WETH" data-qms-amount="1">Mint 1 WETH</button>
+                            </div>
+                            <div class="faucet-card glass-panel">
+                                <div class="faucet-card-top">
+                                    <div class="token-icon m-0" style="overflow:hidden;padding:0"><img src="/token-logo/wbtc.svg" alt="WBTC" class="token-logo-img" /></div>
+                                    <span class="faucet-Allocation-tag">0.05 WBTC</span>
+                                </div>
+                                <h3>WBTC</h3>
+                                <p class="token-full-name">Wrapped Bitcoin (QMS Testnet)</p>
+                                <button type="button" class="main-btn glass-btn qms-mint-btn" data-qms-mint="WBTC" data-qms-amount="0.05">Mint 0.05 WBTC</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2167,10 +2209,10 @@
                                         >
                                     </div>
                                     <p class="fee-desc">
-                                        Best for stable pairs.
+                                        Best for stable &amp; major pairs.
                                     </p>
                                     <div class="fee-select-badge">
-                                        0% select
+                                        Majors &amp; Stables
                                     </div>
                                 </div>
                                 <div
@@ -2186,7 +2228,7 @@
                                     </div>
                                     <p class="fee-desc">Best for most pairs.</p>
                                     <div class="fee-select-badge">
-                                        100% select
+                                        Standard Tier
                                     </div>
                                 </div>
                                 <div
@@ -2204,7 +2246,7 @@
                                         Best for exotic pairs.
                                     </p>
                                     <div class="fee-select-badge">
-                                        0% select
+                                        High Volatility
                                     </div>
                                 </div>
                             </div>

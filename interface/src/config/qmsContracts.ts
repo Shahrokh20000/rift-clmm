@@ -1,8 +1,7 @@
 // ============================================================================
-// qmsContracts.ts — Single Drop-In Config for QMS Network Testnet 2 (19480)
+// qmsContracts.ts — Live Deployed Config for QMS Network Testnet 2 (19480)
 // ============================================================================
-// After deploying contracts from `contracts-qms/script/DeployQmsV3.s.sol`,
-// paste the deployed addresses below. No other frontend file needs changes.
+// All contracts deployed & source-verified on https://testnet.qmsscan.io
 
 import { defineChain, zeroAddress, type Address, type Hex } from "viem";
 
@@ -13,15 +12,12 @@ export const QMS_EXPLORER_URL = "https://testnet.qmsscan.io";
 export const QMS_FAUCET_URL = "https://faucet.testnet.qms.finance";
 
 /**
- * Optional Cloudflare Worker + D1 OHLCV API endpoint for curated pairs.
- * Leave empty to fall back to on-chain Swap logs (when deployed) or labeled
- * testnet preview candles (while contracts are not yet deployed).
- *
- * Expected GET route:
- *   `${QMS_CHART_API_URL}/candles?pair=QMS-USDC&tf=1h&limit=200`
+ * Cloudflare Worker + D1 Curated OHLCV & Live Swap Indexer API endpoint.
+ * Updated automatically once `indexer-qms` is deployed to Cloudflare Workers.
  */
 export const QMS_CHART_API_URL: string =
-    import.meta.env.VITE_QMS_CHART_API_URL || "";
+    import.meta.env.VITE_QMS_CHART_API_URL ||
+    "https://rift-qms-indexer.zebarjadi47.workers.dev";
 
 export const qmsTestnetChain = defineChain({
     id: QMS_CHAIN_ID,
@@ -49,10 +45,8 @@ export const qmsTestnetChain = defineChain({
 });
 
 // ============================================================================
-// 1. UNISWAP V3 (SOLIDITY 0.8) CORE & PERIPHERY CONTRACT ADDRESSES ON QMS
+// 1. DEPLOYED UNISWAP V3 (SOLIDITY 0.8) CORE & PERIPHERY ON QMS TESTNET 2
 // ============================================================================
-// Replace every 0x0000... placeholder with the deployed address from
-// `forge script script/DeployQmsV3.s.sol --rpc-url qms_testnet --broadcast`.
 export const QMS_CONTRACTS: {
     factory: Address;
     swapRouter: Address;
@@ -63,28 +57,24 @@ export const QMS_CONTRACTS: {
     wqms: Address;
     poolInitCodeHash: Hex;
 } = {
-    factory: "0x0000000000000000000000000000000000000000",
-    swapRouter: "0x0000000000000000000000000000000000000000",
-    positionManager: "0x0000000000000000000000000000000000000000",
-    quoterV2: "0x0000000000000000000000000000000000000000",
-    positionDescriptor: "0x0000000000000000000000000000000000000000",
-    nftDescriptor: "0x0000000000000000000000000000000000000000",
-    wqms: "0x0000000000000000000000000000000000000000",
-    // Automatically matched to `contracts-qms` UniswapV3Pool creationCode hash
+    factory: "0x31394CBBac90A6d487F2E5b26d1B948276a3f088",
+    swapRouter: "0xc1c55E858811FDBc283A9eee7C88F47aD9E9F986",
+    positionManager: "0x72bE4b5AB23789a59DE3682Ab5F6637812d6DaE7",
+    quoterV2: "0x98FAD03087fE4B3ABD05CC427DeC3ac2083FC05C",
+    positionDescriptor: "0x597cD3b3C666401D192e0B3a1066cF4a7A667533",
+    nftDescriptor: "0x749074AF840B5C78390609ECA307fd963289A378",
+    wqms: "0x3878f7c507B84DE5730EcdF3D504893a30f3eF81",
     poolInitCodeHash:
-        "0xbff5adb2cff90dc8a386d7fdac917914c48560a13c399e0cc70ab029ee6e3be6",
+        "0x69b25db70f81989e634cda31d262bb6cbee16621ecc5f0a055ae3b11d6f4384f",
 };
 
 // ============================================================================
-// 2. QMS TESTNET TOKEN REGISTRY
+// 2. QMS TESTNET 2 TOKEN REGISTRY
 // ============================================================================
-// Distinct sentinel addresses (0x000...0001..0004) are used before deployment
-// so token selection & pair switching work cleanly in local UI preview.
-// Replace each address with the canonical ERC-20 address on QMS Testnet 2.
 export interface QmsTokenConfig {
     symbol: string;
     name: string;
-    address: string; // "0xnative" or 0x... ERC20 address
+    address: string; // "0xnative" or deployed ERC-20 address
     decimals: number;
     color: string;
 }
@@ -102,51 +92,45 @@ export const QMS_TOKENS: QmsTokenConfig[] = [
     {
         symbol: "WQMS",
         name: "Wrapped QMS",
-        address:
-            QMS_CONTRACTS.wqms === zeroAddress
-                ? "0x0000000000000000000000000000000000000005"
-                : QMS_CONTRACTS.wqms,
+        address: QMS_CONTRACTS.wqms,
         decimals: 18,
         color: "linear-gradient(135deg, #9f1239 0%, #4c0519 100%)",
     },
     {
         symbol: "USDC",
         name: "USD Coin (QMS Testnet)",
-        address: "0x0000000000000000000000000000000000000001",
+        address: "0x70B24C4cb04c3c19490fcB918bEC9aEd0d185397",
         decimals: 6,
-        color: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+        color: "linear-gradient(135deg, #2775CA 0%, #1d4ed8 100%)",
     },
     {
         symbol: "USDT",
         name: "Tether USD (QMS Testnet)",
-        address: "0x0000000000000000000000000000000000000002",
+        address: "0x167035f8166d3Fed648ffFf96f345147B6E178B3",
         decimals: 6,
-        color: "linear-gradient(135deg, #10b981 0%, #047857 100%)",
+        color: "linear-gradient(135deg, #26A17B 0%, #047857 100%)",
     },
     {
         symbol: "WETH",
         name: "Wrapped Ether (QMS Testnet)",
-        address: "0x0000000000000000000000000000000000000003",
+        address: "0x665F3F901FF12c71974e4d024376F07BB5Fb52f7",
         decimals: 18,
-        color: "linear-gradient(135deg, #6366f1 0%, #4338ca 100%)",
+        color: "linear-gradient(135deg, #627EEA 0%, #4338ca 100%)",
     },
     {
         symbol: "WBTC",
         name: "Wrapped Bitcoin (QMS Testnet)",
-        address: "0x0000000000000000000000000000000000000004",
+        address: "0x0212C73EA46BD1B6040706ac954B185B2D9Cb692",
         decimals: 8,
-        color: "linear-gradient(135deg, #f59e0b 0%, #b45309 100%)",
+        color: "linear-gradient(135deg, #F7931A 0%, #b45309 100%)",
     },
 ];
 
 // ============================================================================
-// 3. CURATED CHART PAIRS (ADVANCED TRADINGVIEW MODE)
+// 3. CURATED CHART PAIRS (CLOUDFLARE D1 + ON-CHAIN V3 POOLS)
 // ============================================================================
-// Only pairs listed here are indexed for TradingView OHLCV charts (ideal for
-// Cloudflare Workers + D1 Free Tier). Any other pair renders:
-// "Custom pairs are not supported yet" inside the chart panel.
 export interface CuratedMarketPair {
-    id: string; // e.g. "QMS-USDC"
+    id: string;
     baseSymbol: string;
     quoteSymbol: string;
     baseAddress: string;
@@ -174,10 +158,10 @@ export const QMS_CURATED_PAIRS: CuratedMarketPair[] = [
         baseDecimals: 18,
         quoteDecimals: 6,
         fee: 3000,
-        poolAddress: zeroAddress,
+        poolAddress: "0x39c6ea695cf37129D8c15922d957598283A24693",
         previewPrice: 0.0842,
-        previewChange24h: 6.15,
-        previewVolume24h: 701_240,
+        previewChange24h: 0,
+        previewVolume24h: 0,
         pricePrecision: 5,
     },
     {
@@ -189,10 +173,10 @@ export const QMS_CURATED_PAIRS: CuratedMarketPair[] = [
         baseDecimals: 18,
         quoteDecimals: 6,
         fee: 500,
-        poolAddress: zeroAddress,
+        poolAddress: "0x41492A8E38753fF4926748Fe771165edAB260A21",
         previewPrice: 3185.4,
-        previewChange24h: 2.3,
-        previewVolume24h: 1_842_100,
+        previewChange24h: 0,
+        previewVolume24h: 0,
         pricePrecision: 2,
     },
     {
@@ -204,10 +188,10 @@ export const QMS_CURATED_PAIRS: CuratedMarketPair[] = [
         baseDecimals: 8,
         quoteDecimals: 6,
         fee: 500,
-        poolAddress: zeroAddress,
+        poolAddress: "0xfBCDa32B9F13384257d82bE183199e2d04D5CCFb",
         previewPrice: 94250.0,
-        previewChange24h: 1.84,
-        previewVolume24h: 2_615_000,
+        previewChange24h: 0,
+        previewVolume24h: 0,
         pricePrecision: 2,
     },
     {
@@ -219,10 +203,10 @@ export const QMS_CURATED_PAIRS: CuratedMarketPair[] = [
         baseDecimals: 6,
         quoteDecimals: 6,
         fee: 500,
-        poolAddress: zeroAddress,
+        poolAddress: "0x6A64F0A7abd8732819756742561b49CaB1886382",
         previewPrice: 1.0002,
-        previewChange24h: 0.02,
-        previewVolume24h: 912_500,
+        previewChange24h: 0,
+        previewVolume24h: 0,
         pricePrecision: 4,
     },
 ];

@@ -236,7 +236,7 @@ export class AdvancedChartController {
             },
             rightPriceScale: {
                 borderColor: "rgba(226, 152, 166, 0.12)",
-                scaleMargins: { top: 0.1, bottom: 0.12 },
+                scaleMargins: { top: 0.18, bottom: 0.12 },
             },
             timeScale: {
                 borderColor: "rgba(226, 152, 166, 0.12)",

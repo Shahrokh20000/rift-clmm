@@ -6,7 +6,7 @@ import {
 } from "viem";
 import type { AnyPublicClient, AnyWalletClient } from "./clients";
 import { sortAddresses } from "./math/sortAddress";
-import { computePoolAddress } from "./math/poolAddress";
+import { getPoolWithDirectCall } from "./getPoolDirectly";
 import {
     getActiveChainKey,
     getActiveNetwork,
@@ -320,8 +320,14 @@ export const createPool = async (
             console.error("Pool creation reverted!", receipt);
             throw new Error("Transaction reverted");
         }
+        const poolAddress = await getPoolWithDirectCall(
+            token0,
+            token1,
+            fee,
+            publicClient,
+        );
         return {
-            poolAddress: computePoolAddress(token0, token1, fee),
+            poolAddress,
             txHash: receipt.transactionHash,
         };
     } catch (e) {

@@ -27,7 +27,7 @@ export const getSqrtRatioAtTick = (tick: number): bigint => {
 
     if ((absTick & 0x8) !== 0)
         ratio =
-            (ratio * 0xffe5caca7e10e4e61c3624eaa0941cdn) >> 128n;
+            (ratio * 0xffe5caca7e10e4e61c3624eaa0941cd0n) >> 128n;
 
     if ((absTick & 0x10) !== 0)
         ratio =
@@ -79,7 +79,7 @@ export const getSqrtRatioAtTick = (tick: number): bigint => {
 
     if ((absTick & 0x10000) !== 0)
         ratio =
-            (ratio * 0x9aa508b5b7a84e1c677de54f3e99bcn) >> 128n;
+            (ratio * 0x9aa508b5b7a84e1c677de54f3e99bc9n) >> 128n;
 
     if ((absTick & 0x20000) !== 0)
         ratio =

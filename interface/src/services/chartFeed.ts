@@ -1,23 +1,20 @@
 // ============================================================================
-// chartFeed.ts — Modular OHLCV Candle Feed for QMS Curated Pairs
+// chartFeed.ts — Modular OHLCV Candle & Live Trade Feed for QMS Curated Pairs
 // ============================================================================
-// Architecture:
-//   1. Curated pairs ONLY -> prevents RPC/DB exhaustion. Non-curated custom
-//      pairs immediately return `{ supported: false }` so the UI shows
-//      "Custom pairs are not supported yet".
-//   2. Primary source (when configured): Cloudflare Worker + D1 cached OHLCV
-//      API (`QMS_CHART_API_URL`) — $0/month on Cloudflare Free Tier.
-//   3. Secondary source (when QMS V3 pool contracts are deployed): on-chain
-//      Uniswap V3 `Swap` event log aggregation via standard viem `getLogs`.
-//   4. Pre-deployment fallback: deterministic labeled testnet preview candles
-//      so traders & reviewers can inspect all TradingView charting tools
-//      before QMS contracts are deployed.
+//   1. Curated pairs ONLY -> custom pairs return `{ supported: false }` so the
+//      chart cleanly shows "Custom pairs are not supported yet".
+//   2. Primary source: Cloudflare Worker + D1 (`QMS_CHART_API_URL`) — $0/mo
+//      Free Tier with live Cron + post-swap instant sync (`triggerCloudflareSync`).
+//   3. Secondary source: direct on-chain Uniswap V3 `Swap` logs + `slot0()`
+//      via standard `viem` on QMS Testnet 2 (Chain ID 19480).
 
 import type { UTCTimestamp } from "lightweight-charts";
 import { parseAbiItem, zeroAddress, type Address } from "viem";
 import type { OhlcvCandle } from "./indicators";
 import {
     QMS_CHART_API_URL,
+    QMS_CONTRACTS,
+    QMS_NATIVE_SENTINEL,
     findCuratedPairById,
     isPlaceholderAddress,
     isQmsContractsConfigured,
@@ -25,6 +22,7 @@ import {
 } from "../config/qmsContracts";
 import { getQmsPublicClient } from "../assets/clients";
 import { getPoolWithDirectCall } from "../assets/getPoolDirectly";
+import { readRawSqrtPriceX96 } from "../assets/readSlot0";
 import { sortAddresses } from "../assets/math/sortAddress";
 
 export type ChartTimeframe = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
@@ -67,97 +65,103 @@ const SWAP_EVENT = parseAbiItem(
     "event Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)",
 );
 
-// Deterministic seeded PRNG so preview candles remain consistent per pair & tf
-const mulberry32 = (seed: number) => {
-    let a = seed >>> 0;
-    return () => {
-        a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-};
+export interface LiveMarketSummary {
+    id: string;
+    price: number;
+    change24hPct: number;
+    volume24hUsd: number;
+}
 
-const hashSeed = (input: string): number => {
-    let h = 2166136261;
-    for (let i = 0; i < input.length; i++) {
-        h ^= input.charCodeAt(i);
-        h = Math.imul(h, 16777619);
+export const fetchLiveMarkets = async (): Promise<LiveMarketSummary[]> => {
+    if (!QMS_CHART_API_URL) return [];
+    try {
+        const base = QMS_CHART_API_URL.replace(/\/+$/, "");
+        const res = await fetch(`${base}/markets`, {
+            signal: AbortSignal.timeout(6000),
+        });
+        if (!res.ok) return [];
+        const data = (await res.json()) as {
+            markets?: LiveMarketSummary[];
+        };
+        return Array.isArray(data.markets) ? data.markets : [];
+    } catch {
+        return [];
     }
-    return h >>> 0;
 };
 
-const generatePreviewCandles = (
-    pair: CuratedMarketPair,
-    timeframe: ChartTimeframe,
-    count = 160,
-): OhlcvCandle[] => {
-    const step = TIMEFRAME_SECONDS[timeframe];
-    const nowAligned = Math.floor(Date.now() / 1000 / step) * step;
-    const rng = mulberry32(hashSeed(`${pair.id}:${timeframe}:rift-qms-v3`));
+let syncInFlight: Promise<void> | null = null;
 
-    const baseVol =
-        pair.baseSymbol === "USDT"
-            ? 0.00045
-            : pair.baseSymbol === "WBTC" || pair.baseSymbol === "WETH"
-              ? 0.0085
-              : 0.0175;
-    const tfScale = Math.sqrt(step / 3600);
-    const volatility = baseVol * Math.max(0.35, Math.min(2.2, tfScale));
-
-    // Walk backwards then rescale so final close matches pair.previewPrice
-    const rawCloses: number[] = [1.0];
-    let driftBias = 0.0004;
-    for (let i = 1; i < count; i++) {
-        if (i % 24 === 0) {
-            driftBias = (rng() - 0.47) * volatility * 0.45;
+export const triggerCloudflareSync = async (): Promise<void> => {
+    if (!QMS_CHART_API_URL) return;
+    if (syncInFlight) return syncInFlight;
+    const base = QMS_CHART_API_URL.replace(/\/+$/, "");
+    syncInFlight = (async () => {
+        try {
+            await fetch(`${base}/sync`, {
+                method: "POST",
+                keepalive: true,
+                signal: AbortSignal.timeout(12000),
+            });
+        } catch {
+            // Non-blocking best-effort refresh
+        } finally {
+            syncInFlight = null;
         }
-        const shock = (rng() + rng() + rng() - 1.5) * volatility;
-        const next = Math.max(0.25, rawCloses[i - 1] * (1 + driftBias + shock));
-        rawCloses.push(next);
-    }
+    })();
+    return syncInFlight;
+};
 
-    const scale = pair.previewPrice / rawCloses[rawCloses.length - 1];
-    const candles: OhlcvCandle[] = [];
-
-    for (let i = 0; i < count; i++) {
-        const time = (nowAligned - (count - 1 - i) * step) as UTCTimestamp;
-        const close = rawCloses[i] * scale;
-        const open = i === 0 ? close * (1 - volatility * 0.25) : candles[i - 1].close;
-        const wickUp = Math.abs(rng() * volatility * 0.75) * Math.max(open, close);
-        const wickDown = Math.abs(rng() * volatility * 0.75) * Math.min(open, close);
-        const high = Math.max(open, close) + wickUp;
-        const low = Math.max(pair.previewPrice * 0.05, Math.min(open, close) - wickDown);
-        const baseVolumeScale = pair.previewVolume24h / (86400 / step);
-        const volume = baseVolumeScale * (0.45 + rng() * 1.65);
-
-        candles.push({
-            time,
-            open,
-            high,
-            low,
-            close,
-            volume,
+/**
+ * Ensures newly launched pools with only 1-12 real on-chain candles still
+ * render cleanly on the TradingView time scale by prepending flat baseline
+ * candles at the initial pool open price (zero fake volatility, zero volume).
+ */
+const padLeadingFlatCandles = (
+    candles: OhlcvCandle[],
+    timeframe: ChartTimeframe,
+    minBars = 32,
+): OhlcvCandle[] => {
+    if (candles.length === 0 || candles.length >= minBars) return candles;
+    const step = TIMEFRAME_SECONDS[timeframe];
+    const first = candles[0];
+    const padCount = minBars - candles.length;
+    const padded: OhlcvCandle[] = [];
+    for (let i = padCount; i >= 1; i--) {
+        padded.push({
+            time: (Number(first.time) - i * step) as UTCTimestamp,
+            open: first.open,
+            high: first.open,
+            low: first.open,
+            close: first.open,
+            volume: 0,
         });
     }
-
-    return candles;
+    return [...padded, ...candles];
 };
 
 const fetchFromCloudflareApi = async (
     pair: CuratedMarketPair,
     timeframe: ChartTimeframe,
-): Promise<OhlcvCandle[] | null> => {
+): Promise<{
+    candles: OhlcvCandle[];
+    trades: PoolTradeTick[];
+    lastPrice: number;
+    change24hPct: number;
+    volume24hUsd: number;
+} | null> => {
     if (!QMS_CHART_API_URL) return null;
     try {
         const base = QMS_CHART_API_URL.replace(/\/+$/, "");
         const res = await fetch(
             `${base}/candles?pair=${encodeURIComponent(pair.id)}&tf=${timeframe}&limit=200`,
-            { signal: AbortSignal.timeout(6000) },
+            { signal: AbortSignal.timeout(7000) },
         );
         if (!res.ok) return null;
         const payload = (await res.json()) as {
+            supported?: boolean;
+            lastPrice?: number;
+            change24hPct?: number;
+            volume24hUsd?: number;
             candles?: Array<{
                 time: number;
                 open: number;
@@ -166,9 +170,10 @@ const fetchFromCloudflareApi = async (
                 close: number;
                 volume?: number;
             }>;
+            trades?: PoolTradeTick[];
         };
         if (!payload.candles || payload.candles.length === 0) return null;
-        return payload.candles
+        const sorted: OhlcvCandle[] = payload.candles
             .map((c) => ({
                 time: Math.floor(c.time) as UTCTimestamp,
                 open: Number(c.open),
@@ -178,6 +183,15 @@ const fetchFromCloudflareApi = async (
                 volume: Number(c.volume || 0),
             }))
             .sort((a, b) => a.time - b.time);
+
+        const last = sorted[sorted.length - 1];
+        return {
+            candles: padLeadingFlatCandles(sorted, timeframe, 36),
+            trades: Array.isArray(payload.trades) ? payload.trades : [],
+            lastPrice: Number(payload.lastPrice || last.close),
+            change24hPct: Number(payload.change24hPct ?? 0),
+            volume24hUsd: Number(payload.volume24hUsd ?? 0),
+        };
     } catch {
         return null;
     }
@@ -203,19 +217,25 @@ const sqrtPriceX96ToHumanPrice = (
 const fetchFromOnChainSwapLogs = async (
     pair: CuratedMarketPair,
     timeframe: ChartTimeframe,
-): Promise<{ candles: OhlcvCandle[]; trades: PoolTradeTick[] } | null> => {
+): Promise<{
+    candles: OhlcvCandle[];
+    trades: PoolTradeTick[];
+    lastPrice: number;
+    change24hPct: number;
+    volume24hUsd: number;
+} | null> => {
     if (!isQmsContractsConfigured()) return null;
 
     try {
         const client = getQmsPublicClient();
         let poolAddr: Address = pair.poolAddress;
-        const baseAddr =
-            pair.baseAddress === "0xnative"
-                ? undefined
+        const baseAddr: Address =
+            pair.baseAddress === QMS_NATIVE_SENTINEL
+                ? QMS_CONTRACTS.wqms
                 : (pair.baseAddress as Address);
         const quoteAddr = pair.quoteAddress as Address;
 
-        if (isPlaceholderAddress(poolAddr) && baseAddr && !isPlaceholderAddress(quoteAddr)) {
+        if (isPlaceholderAddress(poolAddr) && !isPlaceholderAddress(baseAddr) && !isPlaceholderAddress(quoteAddr)) {
             poolAddr = await getPoolWithDirectCall(
                 baseAddr,
                 quoteAddr,
@@ -228,7 +248,21 @@ const fetchFromOnChainSwapLogs = async (
             return null;
         }
 
-        const latestBlock = await client.getBlockNumber();
+        const [token0] = sortAddresses(baseAddr, quoteAddr);
+        const isBaseToken0 = baseAddr.toLowerCase() === token0.toLowerCase();
+
+        const [latestBlock, spotSqrt] = await Promise.all([
+            client.getBlockNumber(),
+            readRawSqrtPriceX96(poolAddr, client),
+        ]);
+
+        const spotPrice = sqrtPriceX96ToHumanPrice(
+            spotSqrt,
+            pair.baseDecimals,
+            pair.quoteDecimals,
+            isBaseToken0,
+        );
+
         const lookbackBlocks = 4000n;
         const fromBlock =
             latestBlock > lookbackBlocks ? latestBlock - lookbackBlocks : 0n;
@@ -240,19 +274,9 @@ const fetchFromOnChainSwapLogs = async (
             toBlock: latestBlock,
         });
 
-        if (logs.length === 0) return null;
-
-        const [token0] =
-            baseAddr && !isPlaceholderAddress(quoteAddr)
-                ? sortAddresses(baseAddr, quoteAddr)
-                : [zeroAddress, zeroAddress];
-        const isBaseToken0 = baseAddr
-            ? baseAddr.toLowerCase() === token0.toLowerCase()
-            : true;
-
         const step = TIMEFRAME_SECONDS[timeframe];
         const nowSec = Math.floor(Date.now() / 1000);
-        const blockTimeSec = 10; // QMS Testnet ~10s block time
+        const blockTimeSec = 10;
         const bucketMap = new Map<number, OhlcvCandle>();
         const trades: PoolTradeTick[] = [];
 
@@ -274,13 +298,11 @@ const fetchFromOnChainSwapLogs = async (
             const amtBaseRaw = isBaseToken0
                 ? args.amount0 ?? 0n
                 : args.amount1 ?? 0n;
-            const absBase =
-                amtBaseRaw < 0n ? -amtBaseRaw : amtBaseRaw;
+            const absBase = amtBaseRaw < 0n ? -amtBaseRaw : amtBaseRaw;
             const sizeBase =
                 Number(absBase) / Math.pow(10, pair.baseDecimals);
             const volUsd = sizeBase * price;
 
-            // In Uniswap v3, negative base delta means pool sent base out -> trader BOUGHT base
             const side: "buy" | "sell" = amtBaseRaw < 0n ? "buy" : "sell";
             trades.push({
                 price,
@@ -308,16 +330,46 @@ const fetchFromOnChainSwapLogs = async (
             }
         }
 
-        const candles = Array.from(bucketMap.values()).sort(
+        // Ensure current spot bucket always exists
+        if (spotPrice > 0) {
+            const curBucket = Math.floor(nowSec / step) * step;
+            const cur = bucketMap.get(curBucket);
+            if (!cur) {
+                bucketMap.set(curBucket, {
+                    time: curBucket as UTCTimestamp,
+                    open: spotPrice,
+                    high: spotPrice,
+                    low: spotPrice,
+                    close: spotPrice,
+                    volume: 0,
+                });
+            } else {
+                cur.high = Math.max(cur.high, spotPrice);
+                cur.low = Math.min(cur.low, spotPrice);
+                cur.close = spotPrice;
+            }
+        }
+
+        const rawCandles = Array.from(bucketMap.values()).sort(
             (a, b) => a.time - b.time,
         );
-        if (candles.length < 2) return null;
+        if (rawCandles.length === 0) return null;
+
+        const first = rawCandles[0];
+        const last = rawCandles[rawCandles.length - 1];
+        const change24hPct =
+            first.open > 0 ? ((last.close - first.open) / first.open) * 100 : 0;
+        const volume24hUsd = rawCandles.reduce((acc, c) => acc + c.volume, 0);
+
         return {
-            candles,
+            candles: padLeadingFlatCandles(rawCandles, timeframe, 36),
             trades: trades.reverse().slice(0, 40),
+            lastPrice: spotPrice || last.close,
+            change24hPct,
+            volume24hUsd,
         };
     } catch (err) {
-        console.warn("QMS on-chain Swap log aggregation skipped:", err);
+        console.warn("QMS on-chain Swap log aggregation failed:", err);
         return null;
     }
 };
@@ -328,7 +380,6 @@ export const loadChartFeed = async (
 ): Promise<ChartFeedResult> => {
     const pair = findCuratedPairById(pairId);
 
-    // Custom / non-curated pair guard
     if (!pair) {
         return {
             supported: false,
@@ -342,59 +393,55 @@ export const loadChartFeed = async (
         };
     }
 
-    // 1. Try Cloudflare Workers + D1 curated OHLCV endpoint if configured
-    const cfCandles = await fetchFromCloudflareApi(pair, timeframe);
-    if (cfCandles && cfCandles.length > 0) {
-        const last = cfCandles[cfCandles.length - 1];
-        const first = cfCandles[Math.max(0, cfCandles.length - 25)];
-        const changePct =
-            first.open > 0 ? ((last.close - first.open) / first.open) * 100 : 0;
-        const vol = cfCandles
-            .slice(-24)
-            .reduce((acc, c) => acc + c.volume, 0);
+    // 1. Primary: Cloudflare Worker + D1 curated cache
+    const cf = await fetchFromCloudflareApi(pair, timeframe);
+    if (cf && cf.candles.length > 0) {
         return {
             supported: true,
             source: "cloudflare-d1",
             pair,
-            candles: cfCandles,
-            trades: [],
-            lastPrice: last.close,
-            change24hPct: changePct,
-            volume24hUsd: vol,
+            candles: cf.candles,
+            trades: cf.trades,
+            lastPrice: cf.lastPrice,
+            change24hPct: cf.change24hPct,
+            volume24hUsd: cf.volume24hUsd,
         };
     }
 
-    // 2. Try on-chain QMS Uniswap v3 pool Swap events if deployed
+    // 2. Fallback: direct on-chain QMS Uniswap v3 pool logs + slot0
     const onchain = await fetchFromOnChainSwapLogs(pair, timeframe);
     if (onchain && onchain.candles.length > 0) {
-        const last = onchain.candles[onchain.candles.length - 1];
-        const first = onchain.candles[0];
-        const changePct =
-            first.open > 0 ? ((last.close - first.open) / first.open) * 100 : 0;
-        const vol = onchain.candles.reduce((acc, c) => acc + c.volume, 0);
         return {
             supported: true,
             source: "onchain-logs",
             pair,
             candles: onchain.candles,
             trades: onchain.trades,
-            lastPrice: last.close,
-            change24hPct: changePct,
-            volume24hUsd: vol,
+            lastPrice: onchain.lastPrice,
+            change24hPct: onchain.change24hPct,
+            volume24hUsd: onchain.volume24hUsd,
         };
     }
 
-    // 3. Deterministic testnet preview candles while QMS contracts await deployment
-    const previewCandles = generatePreviewCandles(pair, timeframe, 160);
-    const last = previewCandles[previewCandles.length - 1];
+    // 3. Last-resort flat spot candle
+    const step = TIMEFRAME_SECONDS[timeframe];
+    const nowBucket = Math.floor(Date.now() / 1000 / step) * step;
+    const baseCandle: OhlcvCandle = {
+        time: nowBucket as UTCTimestamp,
+        open: pair.previewPrice,
+        high: pair.previewPrice,
+        low: pair.previewPrice,
+        close: pair.previewPrice,
+        volume: 0,
+    };
     return {
         supported: true,
         source: "preview",
         pair,
-        candles: previewCandles,
+        candles: padLeadingFlatCandles([baseCandle], timeframe, 36),
         trades: [],
-        lastPrice: last.close,
-        change24hPct: pair.previewChange24h,
-        volume24hUsd: pair.previewVolume24h,
+        lastPrice: pair.previewPrice,
+        change24hPct: 0,
+        volume24hUsd: 0,
     };
 };

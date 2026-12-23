@@ -64,8 +64,9 @@ import {
     setActiveChainKey,
     type ChainKey,
 } from "./config/networks.ts";
-import { isPlaceholderAddress } from "./config/qmsContracts.ts";
+import { isPlaceholderAddress, QMS_TOKENS, qmsTestnetChain } from "./config/qmsContracts.ts";
 import { renderTokenLogoHtml } from "./config/tokenLogos.ts";
+import { triggerCloudflareSync } from "./services/chartFeed.ts";
 import { AdvancedTerminalController } from "./ui/advancedTerminal.ts";
 import { QmsWalletKit } from "./ui/walletKit.ts";
 
@@ -1625,6 +1626,71 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
 
+    const qmsMintAbi = [
+        {
+            type: "function",
+            name: "mint",
+            inputs: [
+                { name: "to", type: "address" },
+                { name: "amount", type: "uint256" },
+            ],
+            outputs: [],
+            stateMutability: "nonpayable",
+        },
+    ] as const;
+
+    document.querySelectorAll<HTMLButtonElement>(".qms-mint-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            const sym = btn.getAttribute("data-qms-mint") || "";
+            const amtStr = btn.getAttribute("data-qms-amount") || "100";
+            const activeAddr = getConnectedAddress();
+            if (!isConnected || !activeAddr || !signClient) {
+                openWalletConnectFlow();
+                return;
+            }
+            const tok = QMS_TOKENS.find((t) => t.symbol === sym);
+            if (!tok || isPlaceholderAddress(tok.address)) {
+                showLog(`${sym} token contract not configured.`, "error");
+                return;
+            }
+            const origLabel = btn.textContent || `Mint ${sym}`;
+            try {
+                btn.disabled = true;
+                btn.textContent = `Minting ${sym}...`;
+                const wallet = signClient as unknown as {
+                    account?: unknown;
+                    writeContract: (req: Record<string, unknown>) => Promise<`0x${string}`>;
+                };
+                const hash = await wallet.writeContract({
+                    abi: qmsMintAbi,
+                    address: tok.address as Address,
+                    functionName: "mint",
+                    args: [activeAddr, parseUnits(amtStr, tok.decimals)],
+                    chain: qmsTestnetChain,
+                    account: wallet.account,
+                });
+                const receipt = await publicClient.waitForTransactionReceipt({ hash });
+                if (receipt.status === "reverted") {
+                    throw new Error("Mint transaction reverted");
+                }
+                showSuccessDialog({
+                    title: `${sym} Minted!`,
+                    actionType: "Faucet",
+                    txHash: receipt.transactionHash,
+                    tokens: [{ symbol: sym, amount: amtStr, address: tok.address }],
+                });
+                await updateBalances();
+                advancedTerminal.onWalletChanged();
+            } catch (err) {
+                console.error("QMS mint error:", err);
+                showLog(`Failed to mint ${sym}. Ensure wallet has QMS for gas.`, "error");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = origLabel;
+            }
+        });
+    });
+
     syncActiveChainUI(true);
     checkRpcHealth();
 
@@ -1821,6 +1887,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             toAmountInput.value = "";
             document.getElementById("swap-quote-card")?.classList.add("d-none");
             document.getElementById("swap-inline-alert")?.classList.add("d-none");
+            if (getActiveChainKey() === "qms") {
+                triggerCloudflareSync();
+            }
             updateBalances();
         } catch (error) {
             console.error("Swap Error Detailed: ", error);
@@ -2192,8 +2261,16 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (quoteMinReceived) {
             const slip = Number(slippageInput.value) || 0.3;
-            const minOut = valOut * (1 - slip / 100);
-            quoteMinReceived.textContent = `${parseFloat(minOut.toFixed(6))} ${toSym}`;
+            const slipLabelEl = document.getElementById("quote-slippage-label");
+            if (lastEditedField === "to") {
+                if (slipLabelEl) slipLabelEl.textContent = "Max. Sold";
+                const maxIn = valIn * (1 + slip / 100);
+                quoteMinReceived.textContent = `${parseFloat(maxIn.toFixed(6))} ${fromSym}`;
+            } else {
+                if (slipLabelEl) slipLabelEl.textContent = "Min. Received";
+                const minOut = valOut * (1 - slip / 100);
+                quoteMinReceived.textContent = `${parseFloat(minOut.toFixed(6))} ${toSym}`;
+            }
         }
         swapQuoteCard.classList.remove("d-none");
     };
@@ -5154,7 +5231,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                 await updateBalances();
             } catch (error) {
                 console.error("Add Liquidity Error:", error);
-                showLog("Transaction failed or was rejected.", "error");
+                const errMsg =
+                    (error as { shortMessage?: string; message?: string })
+                        ?.shortMessage ||
+                    (error as { message?: string })?.message ||
+                    "Transaction failed or was rejected.";
+                showLog(errMsg, "error");
             } finally {
                 actionExecuteBtn.disabled = false;
                 actionExecuteBtn.textContent = "Add";

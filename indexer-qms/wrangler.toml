@@ -1,0 +1,14 @@
+name = "rift-qms-indexer"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[vars]
+QMS_RPC_URL = "https://rpc.testnet.qms.finance"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rift-qms-charts"
+database_id = "6c12b788-ceac-4238-92e2-8d4441fb06a5"

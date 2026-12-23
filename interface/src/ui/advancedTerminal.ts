@@ -27,7 +27,9 @@ import {
 } from "../config/qmsContracts";
 import { renderTokenLogoHtml } from "../config/tokenLogos";
 import {
+    fetchLiveMarkets,
     loadChartFeed,
+    triggerCloudflareSync,
     type ChartTimeframe,
     type FeedSource,
     type PoolTradeTick,
@@ -94,10 +96,12 @@ type ActiveMarket =
 const TRADE_HISTORY_KEY = "rift_qms_adv_trade_history";
 
 const formatUsdCompact = (num: number): string => {
+    if (!Number.isFinite(num) || num <= 0) return "$0.00";
     if (num >= 1_000_000_000) return `$${(num / 1_000_000_000).toFixed(2)}B`;
     if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(2)}M`;
-    if (num >= 1_000) return `$${(num / 1_000).toFixed(0)}K`;
-    return `$${num.toFixed(0)}`;
+    if (num >= 1_000) return `$${(num / 1_000).toFixed(1)}K`;
+    if (num < 0.01) return `$${num.toFixed(4)}`;
+    return `$${num.toFixed(2)}`;
 };
 
 const formatTokenNum = (val: number, maxDecimals = 6): string => {
@@ -185,6 +189,7 @@ export class AdvancedTerminalController {
         this.bindEvents();
         this.syncOrderPanelUI();
         this.selectMarket(QMS_CURATED_PAIRS[0]);
+        this.refreshLiveMarketStats();
         this.refreshBalances();
         this.refreshLiveBlock();
         this.startChartClock();
@@ -195,8 +200,24 @@ export class AdvancedTerminalController {
             const view = document.getElementById("view-advanced");
             if (view && !view.classList.contains("d-none")) {
                 this.refreshLiveBlock();
+                this.refreshLiveMarketStats();
             }
         }, 12_000);
+    }
+
+    private async refreshLiveMarketStats(): Promise<void> {
+        const markets = await fetchLiveMarkets();
+        if (markets.length === 0) return;
+        for (const m of markets) {
+            const target = QMS_CURATED_PAIRS.find((p) => p.id === m.id);
+            if (!target) continue;
+            if (m.price > 0) target.previewPrice = m.price;
+            target.previewChange24h = m.change24hPct;
+            target.previewVolume24h = m.volume24hUsd;
+        }
+        this.renderMarketTickerStrip();
+        this.renderPairDropdownMenu();
+        this.renderBalancesTable();
     }
 
     public onWalletChanged(): void {
@@ -743,6 +764,13 @@ export class AdvancedTerminalController {
             feeEl.textContent = `${(market.fee / 10000).toFixed(2)}%`;
         }
 
+        // Immediately sync Trades column headers & clear previous market's ticks
+        const headPrice = document.getElementById("adv-trades-col-price");
+        const headSize = document.getElementById("adv-trades-col-size");
+        if (headPrice) headPrice.textContent = `PRICE (${market.quoteSymbol})`;
+        if (headSize) headSize.textContent = `SIZE (${market.baseSymbol})`;
+        this.recentPoolTrades = [];
+
         const amountInput = document.getElementById(
             "adv-order-amount",
         ) as HTMLInputElement | null;
@@ -882,25 +910,40 @@ export class AdvancedTerminalController {
             (t) => t.pair === `${baseSym}/${quoteSym}`,
         );
 
-        const combined: PoolTradeTick[] = [
-            ...history.map((h) => ({
+        // Deduplicate by txHash so optimistic local records never double-appear
+        // once the canonical Cloudflare D1 / on-chain swap is indexed.
+        const seenTx = new Set<string>();
+        const combined: PoolTradeTick[] = [];
+
+        for (const t of this.recentPoolTrades) {
+            if (t.txHash) seenTx.add(t.txHash.toLowerCase());
+            combined.push(t);
+        }
+
+        for (const h of history) {
+            const hashKey = (h.txHash || "").toLowerCase();
+            if (hashKey && seenTx.has(hashKey)) continue;
+            if (hashKey) seenTx.add(hashKey);
+            combined.push({
                 price: Number(h.price) || this.lastPrice,
                 sizeBase:
                     h.side === "buy" ? Number(h.amountOut) : Number(h.amountIn),
                 side: h.side,
                 timestamp: Math.floor(h.timestamp / 1000),
                 txHash: h.txHash,
-            })),
-            ...this.recentPoolTrades,
-        ].slice(0, 30);
+            });
+        }
 
-        if (combined.length === 0) {
+        combined.sort((a, b) => b.timestamp - a.timestamp);
+        const topTrades = combined.slice(0, 30);
+
+        if (topTrades.length === 0) {
             list.innerHTML = `
                 <div class="adv-empty-panel">
                     <span class="material-icons-round">candlestick_chart</span>
                     <p>${
                         isQmsContractsConfigured()
-                            ? "No on-chain swaps recorded in the last 4,000 QMS blocks yet."
+                            ? "No on-chain swaps indexed for this market yet."
                             : "Live QMS V3 Swap tape activates automatically once contract addresses are added in src/config/qmsContracts.ts."
                     }</p>
                 </div>
@@ -912,7 +955,7 @@ export class AdvancedTerminalController {
             ? this.activeMarket.pricePrecision
             : 4;
 
-        list.innerHTML = combined
+        list.innerHTML = topTrades
             .map((t) => {
                 const timeStr = new Date(t.timestamp * 1000).toLocaleTimeString(
                     [],
@@ -1263,6 +1306,16 @@ export class AdvancedTerminalController {
                 walletClient,
             );
 
+            const effExecPrice =
+                this.latestQuoteOut > 0
+                    ? this.activeSide === "buy"
+                        ? valNum / this.latestQuoteOut
+                        : this.latestQuoteOut / valNum
+                    : this.lastPrice;
+            const prec = !this.activeMarket.isCustom
+                ? this.activeMarket.pricePrecision
+                : 4;
+
             this.saveTrade({
                 id: `${Date.now()}`,
                 timestamp: Date.now(),
@@ -1272,7 +1325,7 @@ export class AdvancedTerminalController {
                 symbolIn: symIn,
                 amountOut: formatTokenNum(this.latestQuoteOut, 5),
                 symbolOut: symOut,
-                price: this.lastPrice.toFixed(4),
+                price: effExecPrice.toFixed(prec),
                 txHash,
             });
 
@@ -1282,7 +1335,9 @@ export class AdvancedTerminalController {
             );
             if (amountInput) amountInput.value = "";
             this.renderTradeHistory();
-            this.renderTradesList();
+            await triggerCloudflareSync();
+            await this.refreshLiveMarketStats();
+            await this.loadCurrentMarketChart();
             await this.refreshBalances();
             await this.hooks.onTradeExecuted();
         } catch (err) {

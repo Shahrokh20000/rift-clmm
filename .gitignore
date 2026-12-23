@@ -10,12 +10,14 @@
 *private*
 keystore*
 
-# Node / Vite / Frontend
+# Node / Vite / Frontend / Cloudflare Workers
 node_modules/
 **/node_modules/
 dist/
 **/dist/
 .vite/
+.wrangler/
+**/.wrangler/
 *.tsbuildinfo
 
 # Foundry / Smart Contracts

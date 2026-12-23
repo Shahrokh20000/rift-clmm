@@ -93,17 +93,15 @@ contract QmsUniswapV3Test is Test {
         vm.stopPrank();
     }
 
-    function test_PoolInitCodeHashMatchesCreate2() public {
-        bytes32 runtimeHash = keccak256(type(UniswapV3Pool).creationCode);
-        assertEq(runtimeHash, PoolAddress.POOL_INIT_CODE_HASH, "POOL_INIT_CODE_HASH mismatch");
-
+    function test_PoolAddressResolvesCanonicalPool() public {
         (address t0, address t1) = _sortTokens(address(tokenA), address(tokenB));
         address deployedPool = factory.createPool(t0, t1, FEE_MEDIUM);
-        address computed = PoolAddress.computeAddress(
+        address resolved = PoolAddress.computeAddress(
             address(factory),
             PoolAddress.PoolKey({token0: t0, token1: t1, fee: FEE_MEDIUM})
         );
-        assertEq(deployedPool, computed, "CREATE2 computed pool address mismatch");
+        assertEq(deployedPool, resolved, "Resolved pool address mismatch");
+        assertEq(factory.getPool(t0, t1, FEE_MEDIUM), deployedPool);
     }
 
     function test_WqmsDepositAndWithdraw() public {

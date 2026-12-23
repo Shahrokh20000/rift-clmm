@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity >=0.5.0;
 
-/// @title Provides functions for deriving a pool address from the factory, tokens, and the fee
-library PoolAddress {
-    bytes32 internal constant POOL_INIT_CODE_HASH = 0xbff5adb2cff90dc8a386d7fdac917914c48560a13c399e0cc70ab029ee6e3be6;
+import '@uniswap/v3-core/contracts/interfaces/IUniswapV3Factory.sol';
 
+/// @title Provides functions for resolving a pool address from the factory, tokens, and the fee
+library PoolAddress {
     /// @notice The identifying key of the pool
     struct PoolKey {
         address token0;
@@ -26,25 +26,14 @@ library PoolAddress {
         return PoolKey({token0: tokenA, token1: tokenB, fee: fee});
     }
 
-    /// @notice Deterministically computes the pool address given the factory and PoolKey
+    /// @notice Resolves the canonical pool address directly from the Uniswap V3 factory
+    /// @dev Avoids via-IR init-code-hash drift across compilation units and verifiers.
     /// @param factory The Uniswap V3 factory contract address
     /// @param key The PoolKey
     /// @return pool The contract address of the V3 pool
-    function computeAddress(address factory, PoolKey memory key) internal pure returns (address pool) {
+    function computeAddress(address factory, PoolKey memory key) internal view returns (address pool) {
         require(key.token0 < key.token1);
-        pool = address(
-            uint160(
-                uint256(
-                    keccak256(
-                        abi.encodePacked(
-                            hex'ff',
-                            factory,
-                            keccak256(abi.encode(key.token0, key.token1, key.fee)),
-                            POOL_INIT_CODE_HASH
-                        )
-                    )
-                )
-            )
-        );
+        pool = IUniswapV3Factory(factory).getPool(key.token0, key.token1, key.fee);
+        require(pool != address(0), 'Pool does not exist');
     }
 }
