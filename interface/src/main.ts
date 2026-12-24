@@ -64,7 +64,7 @@ import {
     setActiveChainKey,
     type ChainKey,
 } from "./config/networks.ts";
-import { isPlaceholderAddress, QMS_TOKENS } from "./config/qmsContracts.ts";
+import { isPlaceholderAddress, QMS_TOKENS, RIFT_APP_BUILD } from "./config/qmsContracts.ts";
 import { renderTokenLogoHtml } from "./config/tokenLogos.ts";
 import { triggerCloudflareSync } from "./services/chartFeed.ts";
 import { AdvancedTerminalController } from "./ui/advancedTerminal.ts";
@@ -1644,6 +1644,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     });
 
+    document.documentElement.dataset.riftBuild = RIFT_APP_BUILD;
     syncActiveChainUI(true);
     checkRpcHealth();
 

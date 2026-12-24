@@ -7,6 +7,7 @@
 import { defineChain, zeroAddress, type Address, type Hex } from "viem";
 
 export const QMS_CHAIN_ID = 19480;
+export const RIFT_APP_BUILD = "qms-canonical-v2";
 export const QMS_RPC_URL =
     import.meta.env.VITE_QMS_RPC_URL || "https://rpc.testnet.qms.finance";
 export const QMS_EXPLORER_URL = "https://testnet.qmsscan.io";

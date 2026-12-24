@@ -1,0 +1,14 @@
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+/
+  Cache-Control: public, max-age=0, must-revalidate
+/trade
+  Cache-Control: public, max-age=0, must-revalidate
+/swap
+  Cache-Control: public, max-age=0, must-revalidate
+/pool
+  Cache-Control: public, max-age=0, must-revalidate
+/faucet
+  Cache-Control: public, max-age=0, must-revalidate
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
