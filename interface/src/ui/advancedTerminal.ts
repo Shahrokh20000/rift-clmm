@@ -93,7 +93,7 @@ type ActiveMarket =
     | (CuratedMarketPair & { isCustom?: false })
     | CustomPairState;
 
-const TRADE_HISTORY_KEY = "rift_qms_adv_trade_history";
+const TRADE_HISTORY_KEY = `rift_qms_adv_trades_${QMS_CONTRACTS.factory.slice(0, 10).toLowerCase()}`;
 
 const formatUsdCompact = (num: number): string => {
     if (!Number.isFinite(num) || num <= 0) return "$0.00";
@@ -959,14 +959,19 @@ export class AdvancedTerminalController {
             .map((t) => {
                 const timeStr = new Date(t.timestamp * 1000).toLocaleTimeString(
                     [],
-                    { hour: "2-digit", minute: "2-digit", second: "2-digit" },
+                    {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit",
+                        hour12: false,
+                    },
                 );
                 const cls = t.side === "buy" ? "adv-up" : "adv-down";
                 return `
                     <div class="adv-trade-row mono-num">
                         <span class="${cls}">${t.price.toFixed(precision)}</span>
                         <span>${formatTokenNum(t.sizeBase, 4)}</span>
-                        <span class="adv-muted">${timeStr}</span>
+                        <span class="adv-muted" style="white-space:nowrap">${timeStr}</span>
                     </div>
                 `;
             })

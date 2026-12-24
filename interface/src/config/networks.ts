@@ -206,7 +206,7 @@ export const NETWORKS: Record<ChainKey, NetworkConfig> = {
         tokens: QMS_TOKENS,
         popularPools: [
             {
-                address: "0x39c6ea695cf37129D8c15922d957598283A24693",
+                address: "0x32dECBC6a6C61c8479C454Cfc6e47d00188A20b2",
                 symA: "QMS",
                 caA: qmsToken("QMS").address,
                 symB: "USDC",
@@ -216,7 +216,7 @@ export const NETWORKS: Record<ChainKey, NetworkConfig> = {
                 tvlLabel: "QMS Testnet V3",
             },
             {
-                address: "0x41492A8E38753fF4926748Fe771165edAB260A21",
+                address: "0x12CD27cd171354244aADF34ebc170cC55005ff7c",
                 symA: "WETH",
                 caA: qmsToken("WETH").address,
                 symB: "USDC",
@@ -226,7 +226,7 @@ export const NETWORKS: Record<ChainKey, NetworkConfig> = {
                 tvlLabel: "QMS Testnet V3",
             },
             {
-                address: "0xfBCDa32B9F13384257d82bE183199e2d04D5CCFb",
+                address: "0x0c7E72E3757CBf563aBd6215f06596826574C4bc",
                 symA: "WBTC",
                 caA: qmsToken("WBTC").address,
                 symB: "USDC",
@@ -236,7 +236,7 @@ export const NETWORKS: Record<ChainKey, NetworkConfig> = {
                 tvlLabel: "QMS Testnet V3",
             },
             {
-                address: "0x6A64F0A7abd8732819756742561b49CaB1886382",
+                address: "0x12896153EBC144B992801eb82EB13FEBeec737d2",
                 symA: "USDT",
                 caA: qmsToken("USDT").address,
                 symB: "USDC",

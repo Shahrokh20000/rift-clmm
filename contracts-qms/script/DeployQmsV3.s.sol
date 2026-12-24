@@ -4,6 +4,7 @@ pragma solidity ^0.8.17;
 import "forge-std/Script.sol";
 import "forge-std/console2.sol";
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {UniswapV3Factory} from "../src/v3-core/UniswapV3Factory.sol";
 import {UniswapV3Pool} from "../src/v3-core/UniswapV3Pool.sol";
 import {IUniswapV3Pool} from "../src/v3-core/interfaces/IUniswapV3Pool.sol";
@@ -14,14 +15,19 @@ import {NonfungiblePositionManager} from "../src/v3-periphery/NonfungiblePositio
 import {INonfungiblePositionManager} from "../src/v3-periphery/interfaces/INonfungiblePositionManager.sol";
 import {NonfungibleTokenPositionDescriptor} from "../src/v3-periphery/NonfungibleTokenPositionDescriptor.sol";
 import {QuoterV2} from "../src/v3-periphery/lens/QuoterV2.sol";
-import {WQMS} from "../src/tokens/WQMS.sol";
-import {MockERC20} from "../src/tokens/MockERC20.sol";
 
 /// @title DeployQmsV3
-/// @notice Deploys official Uniswap V3 (Solidity 0.8) core & periphery contracts,
-///         WQMS, testnet ERC-20s, seeds 4 curated concentrated liquidity pools,
-///         and executes initial on-chain swaps for live OHLCV indexing on QMS Testnet 2.
+/// @notice Deploys official Uniswap V3 (Solidity 0.8) core & periphery wired to
+///         QMS Testnet 2's canonical token suite (aligned with testnet.qwap.xyz),
+///         seeds 4 curated concentrated liquidity pools, and executes initial swaps.
 contract DeployQmsV3 is Script {
+    // Canonical QMS Testnet 2 (Chain ID 19480) tokens (aligned with testnet.qwap.xyz)
+    address internal constant CANONICAL_WQMS = 0x9AA510295aC664A3d5A3182a3eFe959DE2B12c34;
+    address internal constant CANONICAL_USDC = 0xDd4D61DF875cc613E1372c78827a5F4C2741bf11;
+    address internal constant CANONICAL_USDT = 0x5D1386fC130143F92511bC2D18124D3E414ed429;
+    address internal constant CANONICAL_WETH = 0x43D7c8434A5290a32C8725224870ad6f85132a31;
+    address internal constant CANONICAL_WBTC = 0x5eBfE302200a5b22E182a5C0D10444Fe44b2A678;
+
     function _sqrt(uint256 y) internal pure returns (uint256 z) {
         if (y > 3) {
             z = y;
@@ -35,7 +41,6 @@ contract DeployQmsV3 is Script {
         }
     }
 
-    /// @dev Computes exact Uniswap V3 sqrtPriceX96 given raw tokenA/tokenB amounts for 1 unit of pair price.
     function _computeSqrtPriceX96(
         address tokenA,
         address tokenB,
@@ -135,105 +140,89 @@ contract DeployQmsV3 is Script {
 
         vm.startBroadcast(deployerKey);
 
-        // 1. Deploy Core & Periphery Uniswap V3 (Solidity 0.8)
-        WQMS wqms = new WQMS();
+        // 1. Deploy Official Uniswap V3 (Solidity 0.8.24) Core & Periphery wired to Canonical WQMS
         UniswapV3Factory factory = new UniswapV3Factory();
         NonfungibleTokenPositionDescriptor descriptor =
-            new NonfungibleTokenPositionDescriptor(address(wqms), bytes32("QMS"));
+            new NonfungibleTokenPositionDescriptor(CANONICAL_WQMS, bytes32("QMS"));
         NonfungiblePositionManager npm =
-            new NonfungiblePositionManager(address(factory), address(wqms), address(descriptor));
-        SwapRouter router = new SwapRouter(address(factory), address(wqms));
-        QuoterV2 quoterV2 = new QuoterV2(address(factory), address(wqms));
+            new NonfungiblePositionManager(address(factory), CANONICAL_WQMS, address(descriptor));
+        SwapRouter router = new SwapRouter(address(factory), CANONICAL_WQMS);
+        QuoterV2 quoterV2 = new QuoterV2(address(factory), CANONICAL_WQMS);
 
-        // 2. Deploy QMS Testnet ERC-20 Tokens
-        MockERC20 usdc = new MockERC20("USD Coin", "USDC", 6);
-        MockERC20 usdt = new MockERC20("Tether USD", "USDT", 6);
-        MockERC20 weth = new MockERC20("Wrapped Ether", "WETH", 18);
-        MockERC20 wbtc = new MockERC20("Wrapped Bitcoin", "WBTC", 8);
+        // 2. Approve Canonical Tokens for NonfungiblePositionManager & SwapRouter
+        IERC20(CANONICAL_WQMS).approve(address(npm), type(uint256).max);
+        IERC20(CANONICAL_USDC).approve(address(npm), type(uint256).max);
+        IERC20(CANONICAL_USDT).approve(address(npm), type(uint256).max);
+        IERC20(CANONICAL_WETH).approve(address(npm), type(uint256).max);
+        IERC20(CANONICAL_WBTC).approve(address(npm), type(uint256).max);
 
-        // Mint generous testnet liquidity + trader balances
-        usdc.mint(deployer, 2_000_000 * 1e6);
-        usdt.mint(deployer, 1_000_000 * 1e6);
-        weth.mint(deployer, 500 ether);
-        wbtc.mint(deployer, 20 * 1e8);
+        IERC20(CANONICAL_WQMS).approve(address(router), type(uint256).max);
+        IERC20(CANONICAL_USDC).approve(address(router), type(uint256).max);
+        IERC20(CANONICAL_USDT).approve(address(router), type(uint256).max);
+        IERC20(CANONICAL_WETH).approve(address(router), type(uint256).max);
+        IERC20(CANONICAL_WBTC).approve(address(router), type(uint256).max);
 
-        // Wrap 4 native QMS for WQMS/USDC pool seeding + initial swaps (leaving ~5.5 QMS for gas & tests)
-        wqms.deposit{value: 4 ether}();
-
-        // Approve NPM and SwapRouter
-        wqms.approve(address(npm), type(uint256).max);
-        usdc.approve(address(npm), type(uint256).max);
-        usdt.approve(address(npm), type(uint256).max);
-        weth.approve(address(npm), type(uint256).max);
-        wbtc.approve(address(npm), type(uint256).max);
-
-        wqms.approve(address(router), type(uint256).max);
-        usdc.approve(address(router), type(uint256).max);
-        usdt.approve(address(router), type(uint256).max);
-        weth.approve(address(router), type(uint256).max);
-        wbtc.approve(address(router), type(uint256).max);
-
-        // 3. Seed 4 Curated Concentrated Liquidity Pools
-        // Pool 1: WQMS / USDC (0.3%, $0.0842)
+        // 3. Seed 4 Curated Concentrated Liquidity Pools using Canonical Tokens (priced at live Qwap spot!)
+        // Pool 1: WQMS / USDC (0.30%, ~$0.4981)
         (address poolQmsUsdc, ) = _seedPool(
-            npm, address(wqms), address(usdc), 3000, 60, 6000,
-            1 ether, 84_200,
-            3.5 ether, 1 * 1e6,
+            npm, CANONICAL_WQMS, CANONICAL_USDC, 3000, 60, 3000,
+            1 ether, 498_100,
+            2.0 ether, 1_000_000,
             deployer
         );
 
-        // Pool 2: WETH / USDC (0.05%, $3,185.40)
+        // Pool 2: WETH / USDC (0.05%, ~$1,551.08)
         (address poolWethUsdc, ) = _seedPool(
-            npm, address(weth), address(usdc), 500, 10, 3000,
-            1 ether, 3_185_400_000,
-            50 ether, 200_000 * 1e6,
+            npm, CANONICAL_WETH, CANONICAL_USDC, 500, 10, 3000,
+            1 ether, 1_551_080_000,
+            0.00048 ether, 750_000,
             deployer
         );
 
-        // Pool 3: WBTC / USDC (0.05%, $94,250.00)
+        // Pool 3: WBTC / USDC (0.05%, ~$47,793.65)
         (address poolWbtcUsdc, ) = _seedPool(
-            npm, address(wbtc), address(usdc), 500, 10, 3000,
-            1e8, 94_250_000_000,
-            3 * 1e8, 300_000 * 1e6,
+            npm, CANONICAL_WBTC, CANONICAL_USDC, 500, 10, 3000,
+            1e8, 47_793_650_000,
+            1_550, 750_000,
             deployer
         );
 
-        // Pool 4: USDT / USDC (0.05%, $1.0002)
+        // Pool 4: USDT / USDC (0.05%, ~$1.0000)
         (address poolUsdtUsdc, ) = _seedPool(
-            npm, address(usdt), address(usdc), 500, 10, 200,
-            1e6, 1_000_200,
-            250_000 * 1e6, 250_000 * 1e6,
+            npm, CANONICAL_USDT, CANONICAL_USDC, 500, 10, 200,
+            1e6, 1_000_000,
+            500_000, 500_000,
             deployer
         );
 
-        // 4. Execute Initial Swaps on Each Curated Pool (bootstraps real Swap events for D1 OHLCV indexer!)
-        _swap(router, address(usdc), address(wqms), 3000, 15_000, deployer); // Buy QMS ($0.015)
-        _swap(router, address(wqms), address(usdc), 3000, 0.1 ether, deployer); // Sell 0.1 QMS
+        // 4. Execute Initial Live Buy/Sell Swaps on Each Pool (bootstraps Cloudflare D1 OHLCV candles!)
+        _swap(router, CANONICAL_USDC, CANONICAL_WQMS, 3000, 20_000, deployer);          // Buy QMS ($0.02)
+        _swap(router, CANONICAL_WQMS, CANONICAL_USDC, 3000, 0.035 ether, deployer);     // Sell 0.035 QMS
 
-        _swap(router, address(usdc), address(weth), 500, 1_000 * 1e6, deployer); // Buy WETH
-        _swap(router, address(weth), address(usdc), 500, 0.25 ether, deployer); // Sell WETH
+        _swap(router, CANONICAL_USDC, CANONICAL_WETH, 500, 20_000, deployer);           // Buy WETH ($0.02)
+        _swap(router, CANONICAL_WETH, CANONICAL_USDC, 500, 0.000012 ether, deployer);   // Sell WETH
 
-        _swap(router, address(usdc), address(wbtc), 500, 2_500 * 1e6, deployer); // Buy WBTC
-        _swap(router, address(wbtc), address(usdc), 500, 0.02 * 1e8, deployer); // Sell WBTC
+        _swap(router, CANONICAL_USDC, CANONICAL_WBTC, 500, 20_000, deployer);           // Buy WBTC ($0.02)
+        _swap(router, CANONICAL_WBTC, CANONICAL_USDC, 500, 38, deployer);               // Sell 38 sat WBTC
 
-        _swap(router, address(usdc), address(usdt), 500, 500 * 1e6, deployer); // Buy USDT
-        _swap(router, address(usdt), address(usdc), 500, 450 * 1e6, deployer); // Sell USDT
+        _swap(router, CANONICAL_USDC, CANONICAL_USDT, 500, 20_000, deployer);           // Buy USDT ($0.02)
+        _swap(router, CANONICAL_USDT, CANONICAL_USDC, 500, 19_000, deployer);           // Sell 0.019 USDT
 
         vm.stopBroadcast();
 
         bytes32 poolInitCodeHash = keccak256(type(UniswapV3Pool).creationCode);
 
-        console2.log("=== QMS TESTNET 2 (19480) DEPLOYMENT SUMMARY ===");
-        console2.log("wqms:", address(wqms));
+        console2.log("=== QMS TESTNET 2 (19480) CANONICAL DEPLOYMENT SUMMARY ===");
+        console2.log("wqms (canonical):", CANONICAL_WQMS);
         console2.log("factory:", address(factory));
         console2.log("positionDescriptor:", address(descriptor));
         console2.log("positionManager:", address(npm));
         console2.log("swapRouter:", address(router));
         console2.log("quoterV2:", address(quoterV2));
-        console2.log("usdc:", address(usdc));
-        console2.log("usdt:", address(usdt));
-        console2.log("weth:", address(weth));
-        console2.log("wbtc:", address(wbtc));
+        console2.log("usdc (canonical):", CANONICAL_USDC);
+        console2.log("usdt (canonical):", CANONICAL_USDT);
+        console2.log("weth (canonical):", CANONICAL_WETH);
+        console2.log("wbtc (canonical):", CANONICAL_WBTC);
         console2.log("poolQmsUsdc:", poolQmsUsdc);
         console2.log("poolWethUsdc:", poolWethUsdc);
         console2.log("poolWbtcUsdc:", poolWbtcUsdc);

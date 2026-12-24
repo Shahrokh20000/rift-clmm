@@ -64,7 +64,7 @@ import {
     setActiveChainKey,
     type ChainKey,
 } from "./config/networks.ts";
-import { isPlaceholderAddress, QMS_TOKENS, qmsTestnetChain } from "./config/qmsContracts.ts";
+import { isPlaceholderAddress, QMS_TOKENS } from "./config/qmsContracts.ts";
 import { renderTokenLogoHtml } from "./config/tokenLogos.ts";
 import { triggerCloudflareSync } from "./services/chartFeed.ts";
 import { AdvancedTerminalController } from "./ui/advancedTerminal.ts";
@@ -1626,68 +1626,21 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
 
-    const qmsMintAbi = [
-        {
-            type: "function",
-            name: "mint",
-            inputs: [
-                { name: "to", type: "address" },
-                { name: "amount", type: "uint256" },
-            ],
-            outputs: [],
-            stateMutability: "nonpayable",
-        },
-    ] as const;
-
-    document.querySelectorAll<HTMLButtonElement>(".qms-mint-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            const sym = btn.getAttribute("data-qms-mint") || "";
-            const amtStr = btn.getAttribute("data-qms-amount") || "100";
-            const activeAddr = getConnectedAddress();
-            if (!isConnected || !activeAddr || !signClient) {
-                openWalletConnectFlow();
-                return;
-            }
+    document.querySelectorAll<HTMLButtonElement>(".qms-swap-token-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const sym = btn.getAttribute("data-qms-swap") || "USDC";
             const tok = QMS_TOKENS.find((t) => t.symbol === sym);
-            if (!tok || isPlaceholderAddress(tok.address)) {
-                showLog(`${sym} token contract not configured.`, "error");
-                return;
-            }
-            const origLabel = btn.textContent || `Mint ${sym}`;
-            try {
-                btn.disabled = true;
-                btn.textContent = `Minting ${sym}...`;
-                const wallet = signClient as unknown as {
-                    account?: unknown;
-                    writeContract: (req: Record<string, unknown>) => Promise<`0x${string}`>;
-                };
-                const hash = await wallet.writeContract({
-                    abi: qmsMintAbi,
-                    address: tok.address as Address,
-                    functionName: "mint",
-                    args: [activeAddr, parseUnits(amtStr, tok.decimals)],
-                    chain: qmsTestnetChain,
-                    account: wallet.account,
-                });
-                const receipt = await publicClient.waitForTransactionReceipt({ hash });
-                if (receipt.status === "reverted") {
-                    throw new Error("Mint transaction reverted");
-                }
-                showSuccessDialog({
-                    title: `${sym} Minted!`,
-                    actionType: "Faucet",
-                    txHash: receipt.transactionHash,
-                    tokens: [{ symbol: sym, amount: amtStr, address: tok.address }],
-                });
-                await updateBalances();
-                advancedTerminal.onWalletChanged();
-            } catch (err) {
-                console.error("QMS mint error:", err);
-                showLog(`Failed to mint ${sym}. Ensure wallet has QMS for gas.`, "error");
-            } finally {
-                btn.disabled = false;
-                btn.textContent = origLabel;
-            }
+            if (!tok) return;
+            fromTokenSymbol.innerHTML = buildSelectedTokenHtml("QMS", NATIVE_TOKEN);
+            fromAmountInput.setAttribute("data-ca", NATIVE_TOKEN);
+            toTokenSymbol.innerHTML = buildSelectedTokenHtml(tok.symbol, tok.address);
+            toAmountInput.setAttribute("data-ca", tok.address);
+            fromAmountInput.value = "";
+            toAmountInput.value = "";
+            document.getElementById("swap-quote-card")?.classList.add("d-none");
+            document.getElementById("swap-inline-alert")?.classList.add("d-none");
+            switchView("view-swap", "nav-swap", true);
+            updateBalances();
         });
     });
 
@@ -2332,6 +2285,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     fromAmountInput.addEventListener("input", () => {
         lastEditedField = "from";
         clearTimeout(quoteTimeout);
+        fromLoading.classList.add("d-none");
         const val = fromAmountInput.value.trim();
         swapInlineAlert?.classList.add("d-none");
 
@@ -2410,6 +2364,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     toAmountInput.addEventListener("input", () => {
         lastEditedField = "to";
         clearTimeout(quoteTimeout);
+        toLoading.classList.add("d-none");
         const val = toAmountInput.value.trim();
         swapInlineAlert?.classList.add("d-none");
 
