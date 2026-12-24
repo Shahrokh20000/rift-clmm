@@ -5207,10 +5207,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
 
         if (rawPath === "/trade") {
-            if (getActiveNetwork().supportsAdvancedMode) {
-                setTradingMode("advanced", false);
+            if (!getActiveNetwork().supportsAdvancedMode) {
+                await switchNetwork("qms", true);
             } else {
-                setTradingMode("basic", false);
+                setTradingMode("advanced", false);
             }
         } else if (rawPath === "/dashboard") {
             switchView("view-dashboard", "nav-dashboard", false);

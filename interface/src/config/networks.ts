@@ -258,7 +258,7 @@ let activeChainKey: ChainKey = (() => {
     } catch {
         // Ignore storage errors
     }
-    return "seismic";
+    return "qms";
 })();
 
 export const getActiveChainKey = (): ChainKey => activeChainKey;
